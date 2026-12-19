@@ -268,6 +268,9 @@ self-hosted service around yt-dlp that returns a finished MP4.
   before (3.5 ms average). Toothless: all eleven placed as logged; its video is a "chroma keyed" cat on a dark
   background meant to be see-through, and the PS4 screen is opaque (step 4), so its three screens 1 m in front of
   the player are dark boxes that block much of the view. Not specific to step 6.
+- Without `additionalScreens` (a test copy of the config, 2026-12-19) Toothless still shows one dark box 1 m to the
+  right of the player: the main screen is at (1, 0.5, 1), 3 m tall. Seen from 3 m back, the cat dances on a dark grey
+  rectangle. **Open:** Siggi checks the map in PC Cinema; ask him what he found.
 
 ## Steps
 
