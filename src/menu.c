@@ -36,6 +36,7 @@
 #define DETAIL_ACTION_BUTTON      0x20 // StandardLevelDetailView._actionButton
 #define DETAIL_ACTION_BUTTON_TEXT 0x28 // StandardLevelDetailView._actionButtonText
 #define DETAIL_LEVEL              0xE8 // StandardLevelDetailView._beatmapLevel
+#define MAINFLOW_DIALOG           0xF0 // MainFlowCoordinator._simpleDialogPromptViewController
 
 // Unity methods by their 2.04 dump address.
 #define RVA_OBJECT_GET_NAME           0x02E69820
@@ -95,8 +96,8 @@ static struct {
         *get_components, *set_active, *active_self, *go_transform, *comp_gameobject, *comp_transform, *find,
         *get_parent, *get_child, *child_count, *first_sibling, *set_sibling, *get_sibling, *set_scale, *anchor_min, *anchor_max, *anchored_pos,
         *set_anchored_pos, *size_delta, *set_color, *set_text, *set_font_size, *set_font_style, *set_alignment,
-        *set_wrapping, *on_click, *add_listener, *set_interactable;
-    Il2CppClass *unity_action;
+        *set_wrapping, *on_click, *add_listener, *set_interactable, *dialog_init, *present, *dismiss;
+    Il2CppClass *unity_action, *int_action;
     Il2CppObject *t_text, *t_button, *t_component, *t_localized, *t_hover, *t_localized_hover;
 } U;
 
@@ -163,6 +164,12 @@ static int resolve(void)
     U.add_listener = named("UnityEngine.Events", "UnityEvent", "AddListener", 1);
     U.set_interactable = named("UnityEngine.UI", "Selectable", "set_interactable", 1);
     U.unity_action = bridge_find_class(NULL, "UnityEngine.Events", "UnityAction");
+    U.dialog_init = named("", "SimpleDialogPromptViewController", "Init", 5);
+    U.present = named("HMUI", "FlowCoordinator", "PresentViewController", 4);
+    U.dismiss = named("HMUI", "FlowCoordinator", "DismissViewController", 4);
+    Il2CppClass *dialog = bridge_find_class(NULL, "", "SimpleDialogPromptViewController");
+    FieldInfo *f = dialog ? il2cpp.class_get_field_from_name(dialog, "_didFinishAction") : NULL;
+    U.int_action = f ? il2cpp.class_from_type(il2cpp.field_get_type(f)) : NULL; // Action<int>
     U.t_text = type_of("TMPro", "TMP_Text");
     U.t_button = type_of("UnityEngine.UI", "Button");
     U.t_component = type_of("UnityEngine", "Component");
@@ -539,6 +546,11 @@ static void hook_refresh(void *self, const MethodInfo *mi)
     orig_refresh(self, mi);
     if (!resolve())
         return;
+    if (!settings_enabled()) { // Cinema is off: no panel, no preview
+        preview_select(NULL, NULL);
+        hide();
+        return;
+    }
     if (!g_dumped && fs_file_size(DUMP_FLAG) >= 0) {
         g_dumped = 1;
         LOG("menu: the level detail view:");
@@ -610,6 +622,61 @@ void menu_tick(void)
         return;
     }
     update();
+}
+
+// --- Settings: the "Cinema" button of the mod menu opens the main menu's dialog -------------------------------
+
+static void *(*g_menu_flow)(void);
+static void *g_dialog_flow; // the MainFlowCoordinator showing our dialog
+static uint32_t g_dialog_root;
+
+void menu_set_flow_fn(void *fn) { g_menu_flow = (void *(*)(void))fn; }
+
+static void on_settings_answer(void *context, int32_t button, const MethodInfo *method)
+{
+    void *flow = g_dialog_flow;
+    if (!flow)
+        return;
+    g_dialog_flow = NULL;
+    int32_t horizontal = 0;
+    uint8_t immediately = 0;
+    void *dargs[4] = {AT(flow, MAINFLOW_DIALOG, void *), &horizontal, NULL, &immediately};
+    call("FlowCoordinator.DismissViewController", U.dismiss, flow, dargs);
+    if (button == 0)
+        settings_set_enabled(!settings_enabled());
+}
+
+void menu_open_settings(void *context)
+{
+    void *flow = g_menu_flow ? g_menu_flow() : NULL;
+    void *dialog = flow ? AT(flow, MAINFLOW_DIALOG, void *) : NULL;
+    if (!resolve() || !dialog || !U.dialog_init || !U.present || !U.dismiss || !U.int_action) {
+        LOG("menu: no settings dialog");
+        return;
+    }
+    Settings s;
+    settings_load(&s);
+    char message[400];
+    snprintf(message, sizeof(message),
+             "Plays a video behind custom maps that come with one.\n\nCinema is %s.\nVideo server: %s", s.enabled ? "on" : "off",
+             s.server[0] ? "set" : "not set (add yours to /data/beatsaber/cinema.ini)");
+    Il2CppObject *action = bridge_new_delegate(U.int_action, (void *)on_settings_answer, NULL);
+    if (!action)
+        return;
+    void *args[5] = {il2cpp.string_new("Cinema"), il2cpp.string_new(message),
+                     il2cpp.string_new(s.enabled ? "Turn off" : "Turn on"), il2cpp.string_new("Close"), action};
+    call("SimpleDialogPromptViewController.Init", U.dialog_init, dialog, args);
+    if (g_err[0])
+        return;
+    if (g_dialog_root)
+        il2cpp.gchandle_free(g_dialog_root);
+    g_dialog_root = il2cpp.gchandle_new(action, false);
+    g_dialog_flow = flow;
+    int32_t horizontal = 0;
+    uint8_t immediately = 0;
+    void *pargs[4] = {dialog, NULL, &horizontal, &immediately};
+    call("FlowCoordinator.PresentViewController", U.present, flow, pargs);
+    LOG("menu: settings shown (Cinema %s)", s.enabled ? "on" : "off");
 }
 
 int menu_install_hooks(void)

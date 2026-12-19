@@ -18,7 +18,7 @@ self-hosted service around yt-dlp that returns a finished MP4.
 | Downloader (step 2) | ✅ 2026-12-19: downloads from YTSucks on the console, resume, errors (below) |
 | Gameplay playback (step 3) | ✅ 2026-12-19: video in sync in levels, 90 fps in VR (below) |
 | Placement and environment (step 4) | ✅ 2026-12-19: placement, curvature, environment changes and `environmentName` on the console, checked in VR with Siggi; transparency, bloom and colour blending not possible (below) |
-| Menu (step 5) | 🟡 Level detail panel (Download/Cancel/Retry) and video preview work in FPFC (below); to do: settings page; look not checked (no capture picture) |
+| Menu (step 5) | 🟡 Level detail panel (Download/Cancel/Retry), video preview and settings dialog work in FPFC (below); open: the look (no capture picture), the per-map offset tweak (ask Siggi) |
 | Plan | ✅ Agreed with Siggi 2026-12-19 (decisions below) |
 
 ## What we know
@@ -244,6 +244,13 @@ self-hosted service around yt-dlp that returns a finished MP4.
 - **Tested in FPFC (2026-12-19):** Aria Math: preview from 67.6 s, in sync 2.2 s after selection (drift +0.012 s),
   hidden when the menu music came back. ABCD: preview in sync at once; then the level played with drift −0.02 s
   (the shared sync unchanged), and the preview came back after the level.
+- **Settings:** a "Cinema" button in CustomMaps' mod menu opens the main menu's own dialog
+  (`MainFlowCoordinator._simpleDialogPromptViewController`): "Cinema is on/off", "Video server: set / not set (add
+  yours to /data/beatsaber/cinema.ini)", buttons Turn off/on and Close. Saved as `enabled = on|off` in
+  `cinema.ini` (only that line is rewritten). Off: no panel, no preview, no video or environment changes in levels
+  (`environmentName` too: the map plays in its own environment). Tested in FPFC: off, kept after a restart, on again.
+- **Not done:** Cinema's per-map offset tweak (on PC in its video menu, a tab beside the level list, which also
+  searches YouTube and deletes videos). Needs Siggi's choice of where it goes on PS4.
 - For development: with `/data/beatsaber/cinema/dump-ui` present, the level detail view's object tree (names,
   anchors, positions, components) and the rows' positions go to the log.
 

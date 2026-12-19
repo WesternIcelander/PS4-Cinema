@@ -5,3 +5,7 @@
 int menu_install_hooks(void);
 // Every frame (from the tick).
 void menu_tick(void);
+// CustomMaps' custommaps_menu_flow_coordinator (the main menu's flow coordinator), for the settings dialog.
+void menu_set_flow_fn(void *fn);
+// The mod menu button's callback (custommaps_menu_fn): the settings dialog.
+void menu_open_settings(void *context);

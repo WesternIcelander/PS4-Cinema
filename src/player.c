@@ -28,6 +28,7 @@
 #include "log.h"
 #include "preview.h"
 #include "screen.h"
+#include "settings.h"
 #include "sync.h"
 #include "videoconfig.h"
 
@@ -175,6 +176,10 @@ static void hook_install_bindings(void *self, const MethodInfo *mi)
 {
     preview_stop(); // the menu's screen goes when a level starts
     g_next.valid = 0;
+    if (!settings_enabled()) { // Cinema is off: the map plays as without it
+        orig_install_bindings(self, mi);
+        return;
+    }
     void *setup = *(void **)((uint8_t *)self + INSTALLER_SETUP_DATA);
     char err[128];
     g_next.environment[0] = 0;
@@ -319,6 +324,8 @@ static init_env_info_fn orig_init_env_info;
 static void hook_init_env_info(void *self, void *override_settings, void *environments, const MethodInfo *mi)
 {
     orig_init_env_info(self, override_settings, environments, mi);
+    if (!settings_enabled())
+        return;
     void **target = (void **)((uint8_t *)self + TRANSITION_TARGET_ENV);
     char folder[512], path[800], err[128];
     static VideoConfig cfg; // large; main thread only

@@ -87,6 +87,10 @@ static void *attr_entry main_thread(void *arg)
     if (cm) {
         LOG("CustomMaps: API version %d", cm());
         g_menu_fc = (custommaps_menu_flow_coordinator_fn)custommaps_find("custommaps_menu_flow_coordinator");
+        menu_set_flow_fn((void *)g_menu_fc);
+        custommaps_add_menu_button_fn add = (custommaps_add_menu_button_fn)custommaps_find("custommaps_add_menu_button");
+        if (add && add("Cinema", menu_open_settings, NULL) != 0)
+            LOG("CustomMaps: no room for the Cinema button");
         if (cm() >= 3)
             player_set_level_folder_fn(custommaps_find("custommaps_level_folder"));
     } else {
