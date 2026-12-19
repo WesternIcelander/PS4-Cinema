@@ -14,7 +14,34 @@ typedef struct VideoConfig {
     double playback_speed;
     int loop;
     double end_video_at;  // s of video time, < 0 if not set
+    // Screen (step 4). has_* or a negative value: not set, the defaults apply.
+    int has_position, has_rotation;
+    float position[3], rotation[3]; // screenPosition, screenRotation (Euler degrees)
+    float height;                   // screenHeight, < 0 if not set
+    float curvature;                // screenCurvature (degrees), < 0 if not set
+    int subsurfaces;                // screenSubsurfaces, 0 if not set
+    int curve_y_axis;               // curveYAxis
+    int transparency;               // transparency: 1, 0, or -1 if not set (0: an opaque black body behind the screen)
+    float bloom;                    // bloom, < 0 if not set
+    // Environment (step 4).
+    int disable_default_modifications;   // disableDefaultModifications: skip Cinema's per-environment changes
+    int force_environment_modifications; // forceEnvironmentModifications: change the environment without a video
+    int merge_prop_groups;               // mergePropGroups (clones stay in place)
+    int environment_count;               // entries in environment[] (read them with videoconfig_environment)
+    char environment_name[64];           // environmentName: the environment to play in when the video plays, or ""
 } VideoConfig;
+
+// One entry of the config's environment[]: objects named `name` (with a parent named `parent_name`, if set), or a
+// clone of the object named `clone_from`, get the values that are set.
+typedef struct EnvMod {
+    char name[128], parent_name[128], clone_from[128];
+    int active; // 1, 0, or -1 if not set
+    int has_position, has_rotation, has_scale;
+    float position[3], rotation[3], scale[3]; // world position, Euler angles, local scale
+} EnvMod;
+
+// Reads up to `max` entries of environment[] from the config in map_dir. Returns the number read.
+int videoconfig_environment(const char *map_dir, EnvMod *out, int max);
 
 // Loads the config in `map_dir` (absolute path). Returns 0 on success; -1 if there is none; -2 if it can't be parsed
 // (reason in err). video_file: the config's videoFile (".mp4" added if missing, characters Windows forbids replaced

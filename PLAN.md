@@ -17,7 +17,7 @@ self-hosted service around yt-dlp that returns a finished MP4.
 | Recon (step 1) | ✅ 2026-12-19: VideoPlayer plays MP4 files on PS4, 90 fps in VR with 1080p; the screen shader is solved (below) |
 | Downloader (step 2) | ✅ 2026-12-19: downloads from YTSucks on the console, resume, errors (below) |
 | Gameplay playback (step 3) | ✅ 2026-12-19: video in sync in levels, 90 fps in VR (below) |
-| Placement (step 4) | ⬜ Next |
+| Placement and environment (step 4) | 🟡 Placement, curvature, environment changes and `environmentName` work on the console (below); checked in VR with Siggi; body (`transparency: false`) and bloom glow done (below); colour blending not possible yet |
 | Plan | ✅ Agreed with Siggi 2026-12-19 (decisions below) |
 
 ## What we know
@@ -183,6 +183,44 @@ self-hosted service around yt-dlp that returns a finished MP4.
      from `token.txt`; that file is never committed.
    - Later, maybe: fetch the video automatically when BeatSaverDownloader downloads a map with a config.
 
+### Placement and environment (step 4, 2026-12-19, in progress)
+
+- **Screen:** `src/player.c` picks Cinema's placement (solo default, or per environment from `Placement.cs`), then
+  the config's `screenPosition`/`Rotation`/`Height`/`Curvature`/`Subsurfaces`/`curveYAxis`. `src/screen.c` builds
+  Cinema's curved mesh (`CurvedSurface`): automatic curvature = the arc of a circle through the origin, 32 segments.
+- **Environment:** `src/environment.c`, 3 frames after `AudioTimeSyncController.Start`: the objects of the
+  environment's scene, GameCore and StandardGameplay (scene handles from `SceneManager.GetSceneByName`; `Scene.name`
+  through runtime_invoke returns ""), then as Cinema: the config's clones, Cinema's default changes per environment
+  (unless `disableDefaultModifications`), the config's `environment[]`. Listing 2–2.4 k of ~9 k objects takes
+  16–46 ms, the changes 1–15 ms (while the level loads). Without a video, only with `forceEnvironmentModifications`.
+  With `/data/beatsaber/cinema/dump-env` present, each level writes its object list to `cinema/env-<environment>.txt`.
+- **`environmentName`:** `StandardLevelScenesTransitionSetupDataSO.InitEnvironmentInfo` (post): if the map's video
+  file is there, `targetEnvironmentInfo` becomes the config's environment (same environment type only).
+- **Start of the video:** a seek in the frame the video first plays is ignored (the video then ran from 0 and was
+  seeked a second later). The screen now stays dark until the video is in sync. Seeks land on keyframes, up to
+  ~0.6 s off. They aim 0.6 s ahead, and a video that is ahead pauses until the song catches up (up to 2 s), so no
+  seek loop.
+- **Tested on the console in FPFC:** Poison 39383 (LinkinPark: 8 default changes, flat screen in the tunnel's end,
+  in sync 2 s after the start), ABCD (BTS, curved 31.5°), MONTERO (BigMirror), Pastel Rain (map Panic, config
+  BigMirror: loaded in BigMirror), Chain My Heart (29 config entries with 3 clones: 3 + 19 default + 51 config
+  changes, every name found), TAKE (Monstercat, 32 entries, `disableDefaultModifications`: 77 changes). Drift
+  0–35 ms. Mope Mope (`environment[]`, BigMirror) needs Noodle Extensions, which isn't on PS4 yet.
+- **Transparency and colour blending:** Cinema's default draws the screen soft-additively (`OneMinusDstColor, One`:
+  lights behind show through dark parts of the video). That needs blend factors as material properties.
+  `Custom/CustomUI` has them (`_BlendSrcFactor`…; recon: `/data/beatsaber/cinema/recon` + `recon-shaders` logs the
+  game's shaders and their properties), but on a plain mesh it drew nothing or black (tried: a new material, a copy
+  of `UINoGlow` without its `ETC1_EXTERNAL_ALPHA` keyword, vertex colours, ImageView's TEXCOORD1/2). So the
+  screen stays `UI/Default`, opaque, as Cinema with colour blending off. `transparency: false` adds Cinema's black
+  body (the surface again, 1.01×, behind the screen by max(0.05, distance/250), shown only while fully faded in).
+- **Bloom:** a glow layer (the surface again, drawn after the screen) writes alpha only, 0.15 × √bloom (Cinema's
+  `bloom` 0–2, default 1; Cinema also scales by √). Beat Saber's bloom then glows around the screen. 0.4 washed the
+  picture out; 0.15 gives a soft edge glow (FPFC screenshots, 2026-12-19). For tuning:
+  `/data/beatsaber/cinema/bloom-test` holds a factor that replaces 0.15.
+- **VR run with Siggi (2026-12-19):** YY, Pastel Rain, Hell Is Forever, Poison (Linkin Park), Chain My Heart, TAKE
+  (twice, once restarted). Siggi: "I haven't noticed anything wrong." 90 fps throughout (avg 11.12 ms per 10 s;
+  a 190 ms frame as the first level of the session began, otherwise ≤ 75 ms at level starts). Videos in sync within
+  2 s of the start. The end-of-song stall detection (step 3) worked at every song's end.
+
 ## Steps
 
 1. ✅ **Recon on the console** (results above).
@@ -192,10 +230,11 @@ self-hosted service around yt-dlp that returns a finished MP4.
 4. **Placement and environment:** per-environment defaults from `Placement.cs`, config `screenPosition`/`Rotation`/
    `Height`, curvature (curved mesh), `bloom`, `transparency`; environment changes as Cinema makes them: its default
    moves and hides per environment (`EnvironmentController.cs`) and the config's `environment[]` modifications
-   (Siggi, 2026-12-19).
+   (Siggi, 2026-12-19); `environmentName`: a map's config environment is loaded only if the video plays; without the
+   video (mod disabled, no video downloaded) the level plays in the map's own environment (Siggi, 2026-12-19).
 5. **Menu:** video preview on the level-select screen (with song preview); in the level details "video available /
    missing / downloading n% / error" and a Download button; a settings page through `custommaps_add_menu_button`
    (enable, offset tweak; server and token shown as set or not).
-6. **Later:** `colorCorrection`, `vignette`, `additionalScreens`, `environmentName`, bundled configs for maps
+6. **Later:** `colorCorrection`, `vignette`, `additionalScreens`, bundled configs for maps
    without one, multiplayer, auto-download with BeatSaverDownloader.
 7. **Release (first version):** README with YTSucks setup (Docker, token) and `cinema.ini`.

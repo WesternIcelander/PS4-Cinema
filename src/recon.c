@@ -6,6 +6,7 @@
 #include <string.h>
 
 #include "bridge/il2cpp_bridge.h"
+#include "fsutil.h"
 #include "log.h"
 #include "recon.h"
 
@@ -377,16 +378,22 @@ static void log_properties(const char *shader_name)
         return;
     }
     int32_t n = (int32_t)unbox_u32(call("Shader.GetPropertyCount", M.prop_count, shader, NULL));
-    char line[700];
+    LOG("recon: %s: %d properties (type 0 color, 1 vector, 2 float, 3 range, 4 texture):", shader_name, n);
+    char line[400];
     size_t len = 0;
-    for (int32_t i = 0; i < n && len < sizeof(line) - 60; i++) {
+    for (int32_t i = 0; i < n; i++) {
         void *a[] = {&i};
         char name[64];
         bridge_string_utf8((Il2CppString *)call("Shader.GetPropertyName", M.prop_name, shader, a), name, sizeof(name));
         uint32_t type = unbox_u32(call("Shader.GetPropertyType", M.prop_type, shader, a));
+        if (len > 300) {
+            LOG("recon:   %s", line);
+            len = 0;
+        }
         len += (size_t)snprintf(line + len, sizeof(line) - len, " %s:%u", name, type);
     }
-    LOG("recon: %s properties (type 0 color, 1 vector, 2 float, 3 range, 4 texture):%s", shader_name, line);
+    if (len)
+        LOG("recon:   %s", line);
 }
 
 static void log_shaders(void)
@@ -484,7 +491,8 @@ static void next_step(float t)
 }
 static void finish(void)
 {
-    call("VideoPlayer.Stop", M.stop, g_vp, NULL);
+    if (g_vp)
+        call("VideoPlayer.Stop", M.stop, g_vp, NULL);
     LOG("recon: done");
     g_state = S_DONE;
 }
@@ -499,6 +507,12 @@ void recon_tick(int menu_ready)
         if (resolve() != 0) {
             LOG("recon: missing methods, giving up");
             g_state = S_DONE;
+            return;
+        }
+        if (fs_file_size(CN_PRIVATE_DIR "/recon-shaders") >= 0) {
+            // Only the shader list and the candidates' properties (no videos).
+            log_shaders();
+            finish();
             return;
         }
         LOG("recon: main menu up, measuring a baseline for %.0f s", BASELINE_SECONDS);
