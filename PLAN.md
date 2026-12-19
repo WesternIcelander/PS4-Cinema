@@ -238,5 +238,8 @@ self-hosted service around yt-dlp that returns a finished MP4.
    when the player presses it; Siggi, 2026-12-19); a settings page through `custommaps_add_menu_button`
    (enable, offset tweak; server and token shown as set or not).
 6. **Later:** `colorCorrection`, `vignette`, `additionalScreens`, bundled configs for maps
-   without one, multiplayer. No automatic downloads (Siggi, 2026-12-19): only the Download button (step 5).
+   without one. No automatic downloads (Siggi, 2026-12-19): only the Download button (step 5).
 7. **Release (first version):** README with YTSucks setup (Docker, token) and `cinema.ini`.
+8. **After the first release** (Siggi, 2026-12-19: "later later"): multiplayer, as Cinema on PC (multiplayer
+   placement (0, 5, 67), height 17, no environment changes). Needs CustomMaps to allow custom levels in multiplayer
+   first (it keeps them off).
