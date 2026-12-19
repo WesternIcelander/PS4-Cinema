@@ -35,6 +35,7 @@ static int g_status_next; // round robin when full
 static char g_queue[MAX_QUEUE][FOLDER_MAX];
 static int g_queue_len;
 static char g_running[FOLDER_MAX];
+static volatile int g_cancel; // the running download is cancelled (download_cancel)
 
 static Entry *find_entry(const char *folder, int create)
 {
@@ -58,6 +59,10 @@ static Entry *find_entry(const char *folder, int create)
 static void set_status(const char *folder, DownloadState state, float progress, const char *message)
 {
     scePthreadMutexLock(&g_lock);
+    if (g_cancel && strcmp(g_running, folder) == 0) { // cancelled: the status stays DL_NONE
+        scePthreadMutexUnlock(&g_lock);
+        return;
+    }
     Entry *e = find_entry(folder, 1);
     e->status.state = state;
     e->status.progress = progress;
@@ -91,6 +96,32 @@ int download_request(const char *folder)
     return rc;
 }
 
+int download_cancel(const char *folder)
+{
+    int found = 0;
+    scePthreadMutexLock(&g_lock);
+    if (g_running[0] && strcmp(g_running, folder) == 0) {
+        g_cancel = 1;
+        found = 1;
+    }
+    for (int i = 0; i < g_queue_len && !found; i++)
+        if (strcmp(g_queue[i], folder) == 0) {
+            memmove(g_queue[i], g_queue[i + 1], (size_t)(g_queue_len - i - 1) * FOLDER_MAX);
+            g_queue_len--;
+            found = 1;
+        }
+    if (found) {
+        Entry *e = find_entry(folder, 1);
+        e->status.state = DL_NONE;
+        e->status.progress = -1;
+        e->status.message[0] = 0;
+    }
+    scePthreadMutexUnlock(&g_lock);
+    if (found)
+        LOG("download: %s: cancelled", folder);
+    return found ? 0 : -1;
+}
+
 void download_status(const char *folder, DownloadStatus *out)
 {
     memset(out, 0, sizeof(*out));
@@ -110,6 +141,7 @@ static int take_next(char *folder)
         memmove(g_queue[0], g_queue[1], (size_t)(g_queue_len - 1) * FOLDER_MAX);
         g_queue_len--;
         snprintf(g_running, FOLDER_MAX, "%s", folder);
+        g_cancel = 0;
     }
     scePthreadMutexUnlock(&g_lock);
     return have;
@@ -281,6 +313,10 @@ static int server_fetch(Job *job, const VideoConfig *cfg, char *file_url, size_t
             return -1;
         }
         json_free(&j);
+        if (g_cancel) {
+            snprintf(job->message, sizeof(job->message), "Cancelled");
+            return -1;
+        }
         set_status(job->folder, DL_SERVER, progress, NULL);
         uint64_t now = sceKernelGetProcessTime();
         if (progress != last_progress) {
@@ -309,6 +345,8 @@ typedef struct FileSink {
 static int file_sink(void *ctx, const void *data, size_t size)
 {
     FileSink *s = ctx;
+    if (g_cancel)
+        return 1; // stops the transfer; the .part file stays for a later resume
     if (s->first) {
         s->first = 0;
         if (s->offset && s->res->status == 200) {
@@ -448,7 +486,7 @@ static void run_job(const char *folder)
         cfg.video_id[0] ? cfg.video_id : cfg.video_url, cfg.video_file);
     set_status(folder, DL_SERVER, -1, NULL);
     char file_url[256];
-    if (server_fetch(&job, &cfg, file_url, sizeof(file_url)) != 0 || fetch_file(&job, file_url, path) != 0) {
+    if (server_fetch(&job, &cfg, file_url, sizeof(file_url)) != 0 || g_cancel || fetch_file(&job, file_url, path) != 0) {
         set_status(folder, DL_ERROR, -1, job.message);
         return;
     }

@@ -158,6 +158,8 @@ static int level_folder_by_id(void *level, char *out, size_t cap)
     return g_level_folder(level_id, out, cap) == 0;
 }
 
+int player_level_folder(void *level, char *out, size_t cap) { return level_folder_by_id(level, out, cap); }
+
 // The map folder of the level in `setup_data`, or 0 if it isn't a custom level.
 static int level_folder(void *setup_data, char *out, size_t cap)
 {

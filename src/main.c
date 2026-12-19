@@ -14,6 +14,7 @@
 #include "download.h"
 #include "fsutil.h"
 #include "log.h"
+#include "menu.h"
 #include "player.h"
 #include "recon.h"
 
@@ -45,6 +46,7 @@ static void hook_tick(void *self, const MethodInfo *mi)
     if (g_recon)
         recon_tick(menu_ready);
     player_tick();
+    menu_tick();
 }
 
 // Runs on the game's main thread right after il2cpp_init returns, before any managed code.
@@ -53,8 +55,11 @@ static void on_runtime_ready(void)
     uintptr_t addr = bridge_method_addr(NULL, "Zenject", "MonoKernel", "Update", 0);
     if (!addr || !hook_install("MonoKernel::Update", addr, (void *)hook_tick, (void **)&orig_tick))
         LOG("MonoKernel.Update hook failed: staying idle");
-    else if (player_install_hooks() != 0)
-        LOG("gameplay hooks failed: no videos in levels");
+    else {
+        if (player_install_hooks() != 0)
+            LOG("gameplay hooks failed: no videos in levels");
+        menu_install_hooks();
+    }
 }
 
 static void *attr_entry main_thread(void *arg)

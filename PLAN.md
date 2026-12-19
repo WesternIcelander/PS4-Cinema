@@ -18,7 +18,7 @@ self-hosted service around yt-dlp that returns a finished MP4.
 | Downloader (step 2) | ✅ 2026-12-19: downloads from YTSucks on the console, resume, errors (below) |
 | Gameplay playback (step 3) | ✅ 2026-12-19: video in sync in levels, 90 fps in VR (below) |
 | Placement and environment (step 4) | ✅ 2026-12-19: placement, curvature, environment changes and `environmentName` on the console, checked in VR with Siggi; transparency, bloom and colour blending not possible (below) |
-| Menu (step 5) | ⬜ Next |
+| Menu (step 5) | 🟡 Level detail panel with Download/Cancel/Retry works in FPFC (below); to do: video preview, settings page; look not checked (no capture picture) |
 | Plan | ✅ Agreed with Siggi 2026-12-19 (decisions below) |
 
 ## What we know
@@ -221,6 +221,23 @@ self-hosted service around yt-dlp that returns a finished MP4.
   (twice, once restarted). Siggi: "I haven't noticed anything wrong." 90 fps throughout (avg 11.12 ms per 10 s;
   a 190 ms frame as the first level of the session began, otherwise ≤ 75 ms at level starts). Videos in sync within
   2 s of the start. The end-of-song stall detection (step 3) worked at every song's end.
+
+### Menu (step 5, 2026-12-19, in progress)
+
+- **Level detail panel** (`src/menu.c`, as Cinema's `LevelDetailViewController`): after
+  `StandardLevelDetailView.RefreshContent` (CustomMaps hooks it too; the detour chains), a copy of the ActionButtons
+  row ("CinemaPanel": the Play button's copy as our button, a copy of its text as the status line) at 70 %, raised
+  8.3 units into the gap between the difficulty row and Practice/Play (LevelDetail's VerticalLayoutGroup doesn't move
+  its children). Texts as on PC: "Video available" + Download Video, "Preparing download (n%)" / "Downloading (n%)" +
+  Cancel, the error + Retry, "Video ready!". No panel for built-in levels, maps without a config, or configs without
+  a video ID/URL and no file; "Video available (no server set)" without a button if `cinema.ini` has no server.
+- `download_cancel`: a queued download leaves the queue; a running one stops at the next poll or write (the
+  `.part` file stays, so the next Download resumes).
+- **Tested in FPFC (2026-12-19):** Aria Math (11f8e): Download → server job → Cancel at 53 % → Download again →
+  saved (58 MB) → "Video ready!", no button. Measured in world space: difficulty row 0.62–0.86 m, our button
+  0.45–0.61 m, Practice/Play 0.21–0.45 m. The capture card showed no picture, so the look is unchecked.
+- For development: with `/data/beatsaber/cinema/dump-ui` present, the level detail view's object tree (names,
+  anchors, positions, components) and the rows' positions go to the log.
 
 ## Steps
 

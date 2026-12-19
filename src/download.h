@@ -29,5 +29,9 @@ void download_start(void);
 // Queues a download. Returns 0 if queued (or already queued or running), -1 if the queue is full.
 int download_request(const char *folder);
 
+// Cancels a queued or running download (the .part file stays, so a later download resumes); its status becomes
+// DL_NONE. Returns 0 if there was one. Any thread.
+int download_cancel(const char *folder);
+
 // The latest status of a folder's download (DL_NONE if none this session). Any thread.
 void download_status(const char *folder, DownloadStatus *out);
