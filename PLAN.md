@@ -182,9 +182,9 @@ self-hosted service around yt-dlp that returns a finished MP4.
    - Settings in `/data/beatsaber/cinema.ini`: `server = ` and `token = ` (both empty by default: no download button
      until set), plus playback settings. For our tests the ini on the console holds Siggi's server and the token
      from `token.txt`; that file is never committed.
-   - Later, maybe: fetch the video automatically when BeatSaverDownloader downloads a map with a config.
+   - Videos download only when the player presses Download (as on PC), never automatically (Siggi, 2026-12-19).
 
-### Placement and environment (step 4, 2026-12-19, in progress)
+### Placement and environment (step 4, 2026-12-19)
 
 - **Screen:** `src/player.c` picks Cinema's placement (solo default, or per environment from `Placement.cs`), then
   the config's `screenPosition`/`Rotation`/`Height`/`Curvature`/`Subsurfaces`/`curveYAxis`. `src/screen.c` builds
