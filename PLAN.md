@@ -17,7 +17,7 @@ self-hosted service around yt-dlp that returns a finished MP4.
 | Recon (step 1) | ✅ 2026-12-19: VideoPlayer plays MP4 files on PS4, 90 fps in VR with 1080p; the screen shader is solved (below) |
 | Downloader (step 2) | ✅ 2026-12-19: downloads from YTSucks on the console, resume, errors (below) |
 | Gameplay playback (step 3) | ✅ 2026-12-19: video in sync in levels, 90 fps in VR (below) |
-| Placement and environment (step 4) | 🟡 Placement, curvature, environment changes and `environmentName` work on the console (below); checked in VR with Siggi; body (`transparency: false`) and bloom glow done (below); colour blending not possible yet |
+| Placement and environment (step 4) | 🟡 Placement, curvature, environment changes and `environmentName` work on the console (below); checked in VR with Siggi; body (`transparency: false`) done; bloom and colour blending not possible (below) |
 | Plan | ✅ Agreed with Siggi 2026-12-19 (decisions below) |
 
 ## What we know
@@ -212,10 +212,9 @@ self-hosted service around yt-dlp that returns a finished MP4.
   of `UINoGlow` without its `ETC1_EXTERNAL_ALPHA` keyword, vertex colours, ImageView's TEXCOORD1/2). So the
   screen stays `UI/Default`, opaque, as Cinema with colour blending off. `transparency: false` adds Cinema's black
   body (the surface again, 1.01×, behind the screen by max(0.05, distance/250), shown only while fully faded in).
-- **Bloom:** a glow layer (the surface again, drawn after the screen) writes alpha only, 0.15 × √bloom (Cinema's
-  `bloom` 0–2, default 1; Cinema also scales by √). Beat Saber's bloom then glows around the screen. 0.4 washed the
-  picture out; 0.15 gives a soft edge glow (FPFC screenshots, 2026-12-19). For tuning:
-  `/data/beatsaber/cinema/bloom-test` holds a factor that replaces 0.15.
+- **Bloom:** not done. Beat Saber's bloom on PS4 comes from the framebuffer alpha, and alpha over the screen also
+  lifts the video's blacks to grey. A glow layer writing alpha 0.15 × √`bloom` (2026-12-19): Siggi saw no glow in
+  VR, only Chain My Heart's (`bloom` 2) black background turning grey. Removed; the config's `bloom` is ignored.
 - **VR run with Siggi (2026-12-19):** YY, Pastel Rain, Hell Is Forever, Poison (Linkin Park), Chain My Heart, TAKE
   (twice, once restarted). Siggi: "I haven't noticed anything wrong." 90 fps throughout (avg 11.12 ms per 10 s;
   a 190 ms frame as the first level of the session began, otherwise ≤ 75 ms at level starts). Videos in sync within

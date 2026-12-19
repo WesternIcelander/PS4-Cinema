@@ -6,7 +6,6 @@
 #include <string.h>
 
 #include "bridge/il2cpp_bridge.h"
-#include "fsutil.h"
 #include "log.h"
 
 // Dump RVAs (Il2CppUserAssemblies.prx, patch 2.04). Same calls as step 1's test (recon.c).
@@ -57,9 +56,9 @@
 #define RVA_TR_SET_LOCAL_POS    0x02E74670
 #define RVA_MAT_SET_RENDER_QUEUE 0x02E1CF00
 
-// Bloom: Beat Saber's bloom on PS4 comes from the framebuffer alpha. A glow layer over the screen writes alpha only,
-// GLOW_ALPHA * sqrt(intensity) (Cinema scales its bloom by sqrt(intensity) too).
-#define GLOW_ALPHA 0.15f
+// No bloom (Cinema's "bloom"): on PS4 the game's bloom comes from the framebuffer alpha, and alpha over the screen
+// also lifts the video's blacks to grey (a glow layer writing alpha 0.15, 2026-12-19: Siggi saw no glow, only grey
+// blacks), so the screen writes RGB only.
 
 // Above 1080p is refused (Siggi, 2026-12-19): no setting; change the code to allow more.
 #define MAX_LONG_SIDE  1920
@@ -84,9 +83,6 @@ struct Screen {
     uint32_t h_quad, h_material, h_vp, h_rt, h_mesh, h_body, h_body_material; // GC handles
     void *quad, *transform, *renderer, *material, *vp, *rt, *mesh, *mesh_filter;
     void *body, *body_renderer, *body_material, *body_mesh_filter; // NULL without a body
-    uint32_t h_glow, h_glow_material;
-    void *glow, *glow_renderer, *glow_material, *glow_mesh_filter; // NULL without a glow
-    float glow_alpha;
     int visible;
     ScreenPlacement placement;
     ScreenState state;
@@ -268,10 +264,6 @@ static void apply_color(Screen *s)
 // Cinema shows the body only while the screen is fully faded in.
 static void apply_body(Screen *s)
 {
-    if (s->glow_material)
-        set_color(s->glow_material, 1, 1, 1, s->glow_alpha * s->brightness);
-    if (s->glow_renderer)
-        set_bool("Renderer.enabled", M.renderer_set_enabled, s->glow_renderer, s->visible && s->brightness > 0);
     if (s->body_renderer)
         set_bool("Renderer.enabled", M.renderer_set_enabled, s->body_renderer, s->visible && s->brightness >= 1.0f);
 }
@@ -328,70 +320,6 @@ static void create_body(Screen *s)
     void *amat[] = {s->body_material};
     call("Renderer.material", M.set_material, s->body_renderer, amat);
     set_bool("Renderer.enabled", M.renderer_set_enabled, s->body_renderer, 0);
-}
-
-// A copy of the screen's surface as a child of the screen (the mesh is set in build_mesh). NULL on failure.
-static void *child_surface(Screen *s, const char *name, float z, float scale_factor, void **mesh_filter, void **renderer,
-                           void **material, uint32_t *h_obj, uint32_t *h_material)
-{
-    int32_t quad_type = 5;
-    void *aq[] = {&quad_type};
-    void *go = call("GameObject.CreatePrimitive", M.create_primitive, NULL, aq);
-    if (!go)
-        return NULL;
-    *h_obj = keep(go);
-    void *an[] = {il2cpp.string_new(name)};
-    call("Object.name", M.set_name, go, an);
-    destroy_component(go, M.collider_class);
-    void *tr = call("GameObject.transform", M.get_transform, go, NULL);
-    uint8_t world_stays = 0;
-    void *apar[] = {s->transform, &world_stays};
-    call("Transform.SetParent", M.set_parent, tr, apar);
-    float local[3] = {0, 0, z};
-    void *alp[] = {local};
-    call("Transform.localPosition", M.set_local_pos, tr, alp);
-    float scale[3] = {scale_factor, scale_factor, scale_factor};
-    void *asc[] = {scale};
-    call("Transform.localScale", M.set_local_scale, tr, asc);
-    void *amf[] = {bridge_type_object(M.mesh_filter_class)};
-    *mesh_filter = call("GameObject.GetComponent(MeshFilter)", M.get_component, go, amf);
-    *material = new_material();
-    if (!*material || !*mesh_filter)
-        return go;
-    *h_material = keep(*material);
-    void *ar[] = {bridge_type_object(M.renderer_class)};
-    *renderer = call("GameObject.GetComponent(Renderer)", M.get_component, go, ar);
-    if (*renderer) {
-        void *amat[] = {*material};
-        call("Renderer.material", M.set_material, *renderer, amat);
-        set_bool("Renderer.enabled", M.renderer_set_enabled, *renderer, 0);
-    }
-    return go;
-}
-
-// The glow layer: alpha only, drawn after the screen.
-static void create_glow(Screen *s)
-{
-    float intensity = s->placement.bloom < 0 ? 1.0f : s->placement.bloom > 2 ? 2.0f : s->placement.bloom;
-    float k = GLOW_ALPHA;
-    char *data = NULL;
-    size_t len = 0;
-    // For development: /data/beatsaber/cinema/bloom-test holds a value for GLOW_ALPHA.
-    if (fs_read_file(CN_PRIVATE_DIR "/bloom-test", 64, &data, &len) == 0 && data) {
-        k = strtof(data, NULL);
-        free(data);
-        LOG("screen: bloom test: glow alpha %.3f", k);
-    }
-    s->glow_alpha = k * sqrtf(intensity);
-    if (s->glow_alpha <= 0.0f)
-        return;
-    s->glow = child_surface(s, "CinemaScreenGlow", 0, 1, &s->glow_mesh_filter, &s->glow_renderer,
-                            &s->glow_material, &s->h_glow, &s->h_glow_material);
-    if (!s->glow_material)
-        return;
-    set_float(s->glow_material, "_ColorMask", 1); // alpha only
-    set_i32("Material.renderQueue", M.set_render_queue, s->glow_material, 3001);
-    LOG("screen: glow alpha %.3f (bloom %.2f)", s->glow_alpha, intensity);
 }
 
 // The screen surface, as Cinema's CurvedSurface: `segments` strips along an arc of `degrees`, centred on the
@@ -459,8 +387,6 @@ static void build_mesh(Screen *s, float width, float height)
     call("MeshFilter.sharedMesh", M.mf_set_shared_mesh, s->mesh_filter, a);
     if (s->body_mesh_filter)
         call("MeshFilter.sharedMesh", M.mf_set_shared_mesh, s->body_mesh_filter, a);
-    if (s->glow_mesh_filter)
-        call("MeshFilter.sharedMesh", M.mf_set_shared_mesh, s->glow_mesh_filter, a);
     if (s->mesh) {
         void *d[] = {s->mesh};
         call("Object.Destroy(Mesh)", M.destroy, NULL, d);
@@ -525,7 +451,6 @@ Screen *screen_create(const char *path, const ScreenPlacement *placement)
     set_bool("Renderer.enabled", M.renderer_set_enabled, s->renderer, 0);
     if (placement->body)
         create_body(s);
-    create_glow(s);
     if (s->body)
         LOG("screen: with a body");
 
@@ -576,10 +501,6 @@ void screen_destroy(Screen *s)
         void *a[] = {s->body_material};
         call("Object.Destroy(Material)", M.destroy, NULL, a);
     }
-    if (s->glow_material) {
-        void *a[] = {s->glow_material};
-        call("Object.Destroy(Material)", M.destroy, NULL, a);
-    }
     if (s->quad) { // the body goes with it (child)
         void *a[] = {s->quad};
         call("Object.Destroy(GameObject)", M.destroy, NULL, a);
@@ -588,7 +509,7 @@ void screen_destroy(Screen *s)
         void *a[] = {s->mesh};
         call("Object.Destroy(Mesh)", M.destroy, NULL, a);
     }
-    uint32_t handles[] = {s->h_quad, s->h_material, s->h_vp, s->h_rt, s->h_mesh, s->h_body, s->h_body_material, s->h_glow, s->h_glow_material};
+    uint32_t handles[] = {s->h_quad, s->h_material, s->h_vp, s->h_rt, s->h_mesh, s->h_body, s->h_body_material};
     for (size_t i = 0; i < sizeof(handles) / sizeof(handles[0]); i++)
         if (handles[i])
             il2cpp.gchandle_free(handles[i]);

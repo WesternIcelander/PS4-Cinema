@@ -13,7 +13,6 @@ typedef struct ScreenPlacement {
     float curvature;   // degrees of arc; < 0: automatic (a circle around the player, as Cinema's "curved screen")
     int subsurfaces;   // mesh segments; 0: 32
     int curve_y_axis;  // curve vertically instead
-    float bloom;       // glow strength as Cinema's bloom (0..2, 1 = Cinema's default); < 0: 1
     int body;          // 1: a black body behind the screen hides the environment (Cinema's transparency off)
 } ScreenPlacement;
 
