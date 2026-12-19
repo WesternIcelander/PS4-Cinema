@@ -98,6 +98,10 @@ self-hosted service around yt-dlp that returns a finished MP4.
 4. **v1 scope:** steps 1–5; the extras (step 6) later.
 5. **It will be released.** Siggi's YTSucks server is private: other users run their own. No server address or
    token in code, git or release builds; the README explains how to set up YTSucks and configure the plugin.
+6. **Plain HTTP is allowed** for the YTSucks server (Siggi, 2026-12-19): some users run it on their LAN, where
+   HTTPS would be a pain. The plugin uses the address in `cinema.ini` as given; with `https://` the certificate is
+   always checked. The README should say that over `http://` the token is sent unencrypted, so plain HTTP is only
+   for a server on the home network.
 
 ## Console library (2026-12-19)
 
@@ -154,7 +158,7 @@ self-hosted service around yt-dlp that returns a finished MP4.
 ## Steps
 
 1. ✅ **Recon on the console** (results above).
-2. ✅ **Downloader** (2026-12-19, results below).
+2. ✅ **Downloader** (2026-12-19, results above).
 3. **Gameplay playback:** config parsing (both file names), a flat screen at the default solo placement, sync
    (offset, speed, 0.3 s resync, pause/resume/restart/fail), fade at the end / `endVideoAt`, `loop`, the 1080p limit.
 4. **Placement:** per-environment defaults from `Placement.cs`, config `screenPosition`/`Rotation`/`Height`,
