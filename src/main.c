@@ -1,15 +1,18 @@
-// Cinema: plays a video behind custom maps that come with one (GoldHEN plugin). Skeleton: loads into the game, starts
-// the IL2CPP bridge and reports whether CustomMaps is loaded. Never depends on FPFCMode.
+// Cinema: plays a video behind custom maps that come with one (GoldHEN plugin). Never depends on FPFCMode, and stays
+// harmless without CustomMaps.
 
 #include <stdint.h>
+#include <stdio.h>
 #include <string.h>
 
 #include <GoldHEN.h>
 #include <orbis/libkernel.h>
 
+#include "bridge/hook.h"
 #include "bridge/il2cpp_bridge.h"
 #include "custommaps.h"
 #include "log.h"
+#include "recon.h"
 
 #define attr_public __attribute__((visibility("default")))
 // GoldHEN calls the plugin entry points with a misaligned stack; realign so -O2 SSE stores do not fault.
@@ -23,13 +26,32 @@ attr_public uint32_t g_pluginVersion = CN_VERSION;
 
 #define GAME_TITLE_ID "CUSA12878"
 
+// --- Tick: Zenject MonoKernel.Update, post (every frame, main thread) --------------------------------------------
+
+typedef void (*method0_fn)(void *self, const MethodInfo *mi);
+static method0_fn orig_tick;
+static custommaps_menu_flow_coordinator_fn g_menu_fc;
+static uint64_t g_start_us;
+
+static void hook_tick(void *self, const MethodInfo *mi)
+{
+    orig_tick(self, mi);
+    // The main menu is up once CustomMaps has its flow coordinator; without CustomMaps, a minute after start.
+    int menu_ready = g_menu_fc ? g_menu_fc() != NULL : sceKernelGetProcessTime() - g_start_us > 60u * 1000000u;
+    recon_tick(menu_ready);
+}
+
 // Runs on the game's main thread right after il2cpp_init returns, before any managed code.
 static void on_runtime_ready(void)
 {
+    uintptr_t addr = bridge_method_addr(NULL, "Zenject", "MonoKernel", "Update", 0);
+    if (!addr || !hook_install("MonoKernel::Update", addr, (void *)hook_tick, (void **)&orig_tick))
+        LOG("MonoKernel.Update hook failed: staying idle");
 }
 
 static void *attr_entry main_thread(void *arg)
 {
+    g_start_us = sceKernelGetProcessTime();
     if (!bridge_start(120 * 1000, on_runtime_ready))
         LOG("IL2CPP bridge unavailable: staying idle");
     else if (!bridge_wait_ready(120 * 1000))
@@ -37,16 +59,23 @@ static void *attr_entry main_thread(void *arg)
     else
         LOG("ready");
 
-    custommaps_api_version_fn cm = (custommaps_api_version_fn)custommaps_find("custommaps_api_version");
-    if (cm)
+    // Plugins load in plugins.ini order: CustomMaps may come after us, so look for it a few times.
+    custommaps_api_version_fn cm = NULL;
+    for (int i = 0; i < 60 && !cm; i++) {
+        cm = (custommaps_api_version_fn)custommaps_find("custommaps_api_version");
+        if (!cm)
+            sceKernelUsleep(1000 * 1000);
+    }
+    if (cm) {
         LOG("CustomMaps: API version %d", cm());
-    else
+        g_menu_fc = (custommaps_menu_flow_coordinator_fn)custommaps_find("custommaps_menu_flow_coordinator");
+    } else {
         LOG("CustomMaps: not loaded");
+    }
     LOG("main thread done");
     scePthreadExit(NULL);
     return NULL;
 }
-
 int32_t attr_public attr_entry plugin_load(int32_t argc, const char *argv[])
 {
     struct proc_info info;

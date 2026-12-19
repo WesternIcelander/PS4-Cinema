@@ -14,7 +14,8 @@ self-hosted service around yt-dlp that returns a finished MP4.
 | Part | Status |
 |---|---|
 | Repository | ✅ Submodules (bridge, CustomMaps), CLAUDE.md, PS4 lock hook, plugin skeleton that builds |
-| Recon | 🔶 Desk recon done (below). Configs and the 7 videos without an ID copied to the console. Next: does VideoPlayer play on PS4? |
+| Recon (step 1) | ✅ 2026-12-19: VideoPlayer plays MP4 files on PS4, 90 fps in VR with 1080p; the screen shader is solved (below) |
+| Downloader (step 2) | ⬜ Next |
 | Plan | ✅ Agreed with Siggi 2026-12-19 (decisions below) |
 
 ## What we know
@@ -63,9 +64,26 @@ self-hosted service around yt-dlp that returns a finished MP4.
 - `UnityEngine.Video.VideoPlayer` is in the IL2CPP code (TypeDefIndex 17863) with the full API: `url`, `source`,
   `renderMode`, `targetTexture`, `prepareCompleted`, `time`, `playbackSpeed`, `audioOutputMode`,
   `sendFrameReadyEvents`, … (RVAs 0x031E9690–0x031EBD70).
-- `eboot.bin` imports **`libSceAvPlayer`**, the PS4's media player library, which Unity's PS4 video backend uses.
-  So the native side is likely present, not stripped. Still to prove on the console.
-- **Fallback** if VideoPlayer doesn't work: call `sceAvPlayer` from the plugin ourselves and upload its frames
+  The game itself plays video clips through `VideoPlayer` (`SongTimeSyncedVideoPlayer`, `VideoProjectionEffect`).
+
+### Console tests (step 1, 2026-12-19; `src/recon.c`)
+
+- **VideoPlayer plays a local MP4 by plain path** (`url` = `/data/beatsaber/CustomLevels/<folder>/<file>.mp4`,
+  spaces and all; `source = Url`, `renderMode = RenderTexture`, `audioOutputMode = None`). No `file://` needed.
+  Prepared in 0.3–0.45 s; 720p50 and 1080p24 (H.264 + AAC, the copied videos) both decode at full rate, no
+  `errorReceived`. Created from C: `GameObject.CreatePrimitive(Quad)` + `AddComponent(VideoPlayer)`, all through
+  `bridge_invoke` from the `MonoKernel.Update` tick (RVAs in `src/recon.c`).
+- **Performance in VR (main menu):** 90 fps (11.1 ms per frame) with no video, with 720p and with 1080p; no extra
+  frame drops while playing. Preparing a video costs one hitch (one frame of about 55 ms): prepare before the
+  song starts, never mid-song. Gameplay is still to measure (step 3).
+- **Bloom:** Beat Saber uses the framebuffer alpha as bloom strength. Shaders that write alpha 1 (`Unlit/Texture`,
+  `Standard`, `Legacy Shaders/Diffuse`, `UI/Default` as is) turn the screen glowing white. **`UI/Default` with
+  `_ColorMask` = 14 (RGB only)** shows the video correctly (Siggi checked in the headset). `Shader.Find` only finds
+  the built-in shaders; the game's own (`Custom/CustomUI`, `Custom/SimpleLit`, …) must be taken from
+  `Resources.FindObjectsOfTypeAll(Shader)`. Their property lists are in the recon log, if we need more control
+  (e.g. `Custom/CustomUI` has `_BlendSrc`…, fog and edge fading).
+- **HTTPS from a plugin works on this console:** BeatSaverDownloader's `src/https.c` (libSceHttp/libSceSsl, extra
+  root certificates incl. ISRG/Let's Encrypt, date checks on). Step 2 starts from it.
   (NV12) into a texture with a small YUV→RGB step. Much more work; only if needed.
 
 ## Decisions (Siggi, 2026-12-19)
@@ -114,11 +132,7 @@ self-hosted service around yt-dlp that returns a finished MP4.
 
 ## Steps
 
-1. **Recon on the console.** Load the skeleton. Create a `VideoPlayer` from the plugin (`url` = one of the copied
-   videos, RenderTexture target) and check `prepareCompleted`, `width`/`height`, `frameRate`, frames arriving;
-   then show it on a quad in the menu. Check frame time in VR with a 720p and a 1080p video. Outcome decides
-   VideoPlayer vs. the `sceAvPlayer` fallback. Also check that HTTPS requests work from the plugin (one
-   `GET /healthz` to the YTSucks server).
+1. ✅ **Recon on the console** (results above).
 2. **Downloader:** `cinema.ini`, YTSucks client (job, progress, file), `.part` + rename, errors (404 unavailable,
    403 sign-in/age, network) logged and kept for the menu. Test with Siggi's server.
 3. **Gameplay playback:** config parsing (both file names), a flat screen at the default solo placement, sync

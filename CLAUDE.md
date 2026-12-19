@@ -8,9 +8,10 @@ Cinema brings the PC mod Cinema to Beat Saber on PS4 (CUSA12878, patch 2.04): a 
 
 - **`PLAN.md` has the agreed plan** (Siggi, 2026-12-19): decisions, steps and the console library state. Work
   through its steps in order and keep its status table current.
-- **The skeleton builds and loads:** `src/main.c` starts the IL2CPP bridge and reports CustomMaps' API version;
+- **Code:** `src/main.c` starts the IL2CPP bridge, hooks `Zenject.MonoKernel.Update` (per-frame tick) and runs the
+  step 1 test (`src/recon.c`, plays two test videos in the main menu; replaced in step 3);
   `src/log.c` writes `/data/beatsaber/cinema.log` (read it over FTP). Build: `docker/build.sh SHARED=../Shared`
-  → `bin/cinema.prx`. It hasn't been run on the console yet.
+  → `bin/cinema.prx`.
 
 ## Background (checked 2026-12-19)
 
@@ -20,11 +21,9 @@ Cinema brings the PC mod Cinema to Beat Saber on PS4 (CUSA12878, patch 2.04): a 
   "offset": -2440, "bundledConfig": true, "transparency": true}`. On PC, Cinema downloads the video from
   YouTube (yt-dlp) into the map folder; `offset` is in ms. The full config format is in the PC mod's source
   (github.com/Kevga/BeatSaberCinema), not in `../Analysis`.
-- **Unity's VideoPlayer is in the PS4 game code:** `UnityEngine.Video.VideoPlayer` in
-  `../Analysis/CUSA12878-2.04/il2cpp/redux/cs/il2cpp.cs` (line ~368894), with `url`, `source`, `renderMode`,
-  `targetTexture`, `isPrepared`, `Play`; `eboot.bin` imports `libSceAvPlayer`. **Unknown:** whether it works on PS4,
-  which codecs and containers it plays (H.264 MP4 is the likely one), and how it performs in VR next to the game.
-  That is the first thing to find out.
+- **Unity's VideoPlayer works on PS4** (step 1, 2026-12-19): plays a local MP4 by plain path, 90 fps in VR with
+  1080p. Draw it with `UI/Default` and `_ColorMask` = 14, or Beat Saber's bloom turns the screen white. Details in
+  `PLAN.md` ("Console tests"); the test code is `src/recon.c`.
 - **Getting videos to the console:** the plugin downloads them itself from a YTSucks server (see `PLAN.md`).
   Siggi's server is private (address and token never in git); released users run their own.
 
