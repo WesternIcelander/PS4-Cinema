@@ -4,6 +4,8 @@
 
 #include <stddef.h>
 
+#include "screen.h"
+
 typedef struct VideoConfig {
     char video_id[64];    // YouTube ID, or ""
     char video_url[512];  // other link (videoUrl), or ""
@@ -29,6 +31,8 @@ typedef struct VideoConfig {
     int merge_prop_groups;               // mergePropGroups (clones stay in place)
     int environment_count;               // entries in environment[] (read them with videoconfig_environment)
     char environment_name[64];           // environmentName: the environment to play in when the video plays, or ""
+    // Step 6.
+    int additional_screen_count;         // entries in additionalScreens[] (read them with videoconfig_additional_screens)
 } VideoConfig;
 
 // One entry of the config's environment[]: objects named `name` (with a parent named `parent_name`, if set), or a
@@ -42,6 +46,9 @@ typedef struct EnvMod {
 
 // Reads up to `max` entries of environment[] from the config in map_dir. Returns the number read.
 int videoconfig_environment(const char *map_dir, EnvMod *out, int max);
+
+// Reads up to `max` entries of additionalScreens[] from the config in map_dir. Returns the number read.
+int videoconfig_additional_screens(const char *map_dir, ScreenCopy *out, int max);
 
 // Loads the config in `map_dir` (absolute path). Returns 0 on success; -1 if there is none; -2 if it can't be parsed
 // (reason in err). video_file: the config's videoFile (".mp4" added if missing, characters Windows forbids replaced

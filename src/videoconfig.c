@@ -149,6 +149,9 @@ int videoconfig_load(const char *map_dir, VideoConfig *out, char *err, size_t er
     const JsonNode *env = json_get(root, "environment");
     for (const JsonNode *m = env && env->type == JSON_ARRAY ? env->child : NULL; m; m = m->next)
         out->environment_count++;
+    const JsonNode *more = json_get(root, "additionalScreens");
+    for (const JsonNode *m = more && more->type == JSON_ARRAY ? more->child : NULL; m; m = m->next)
+        out->additional_screen_count += m->type == JSON_OBJECT;
 
     const char *file = json_get_str(root, "videoFile");
     if (file && *file)
@@ -194,6 +197,28 @@ int videoconfig_environment(const char *map_dir, EnvMod *out, int max)
         e->has_position = get_vec3(m, "position", e->position);
         e->has_rotation = get_vec3(m, "rotation", e->rotation);
         e->has_scale = get_vec3(m, "scale", e->scale);
+    }
+    close_config(&j, text);
+    return n;
+}
+
+int videoconfig_additional_screens(const char *map_dir, ScreenCopy *out, int max)
+{
+    Json j;
+    const JsonNode *root;
+    char *text;
+    if (open_config(map_dir, &j, &root, &text, NULL, 0) != 0)
+        return 0;
+    const JsonNode *list = json_get(root, "additionalScreens");
+    int n = 0;
+    for (const JsonNode *m = list && list->type == JSON_ARRAY ? list->child : NULL; m && n < max; m = m->next) {
+        if (m->type != JSON_OBJECT)
+            continue;
+        ScreenCopy *c = &out[n++];
+        memset(c, 0, sizeof(*c));
+        c->has_position = get_vec3(m, "position", c->position);
+        c->has_rotation = get_vec3(m, "rotation", c->rotation);
+        c->has_scale = get_vec3(m, "scale", c->scale);
     }
     close_config(&j, text);
     return n;

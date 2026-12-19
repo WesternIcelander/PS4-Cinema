@@ -81,6 +81,10 @@ struct Screen {
     uint32_t h_quad, h_material, h_vp, h_rt, h_mesh; // GC handles
     void *quad, *transform, *renderer, *material, *vp, *rt, *mesh, *mesh_filter;
     ScreenPlacement placement;
+    ScreenCopy copies[SCREEN_MAX_COPIES];
+    int copy_count;
+    void *copy_go[SCREEN_MAX_COPIES], *copy_renderer[SCREEN_MAX_COPIES];
+    uint32_t h_copy_go[SCREEN_MAX_COPIES];
     ScreenState state;
     double length;
     float brightness;
@@ -327,6 +331,83 @@ static void build_mesh(Screen *s, float width, float height)
     LOG("screen: %.1f x %.1f, %.1f degrees of arc (radius %.1f), %d segments", width, height, degrees, radius, n);
 }
 
+// A Quad primitive named `name` with its collider removed (it would only catch pointers and sabers). Returns the
+// GameObject; *mesh_filter and *renderer get its components.
+static void *new_quad(const char *name, void **mesh_filter, void **renderer)
+{
+    int32_t quad_type = 5; // PrimitiveType.Quad
+    void *aq[] = {&quad_type};
+    void *quad = call("GameObject.CreatePrimitive", M.create_primitive, NULL, aq);
+    if (!quad)
+        return NULL;
+    void *an[] = {il2cpp.string_new(name)};
+    call("Object.name", M.set_name, quad, an);
+    void *amf[] = {bridge_type_object(M.mesh_filter_class)};
+    *mesh_filter = call("GameObject.GetComponent(MeshFilter)", M.get_component, quad, amf);
+    void *ar[] = {bridge_type_object(M.renderer_class)};
+    *renderer = call("GameObject.GetComponent(Renderer)", M.get_component, quad, ar);
+    if (M.collider_class) {
+        void *acl[] = {bridge_type_object(M.collider_class)};
+        void *collider = call("GameObject.GetComponent(Collider)", M.get_component, quad, acl);
+        if (collider) {
+            void *d[] = {collider};
+            call("Object.Destroy(Collider)", M.destroy, NULL, d);
+        }
+    }
+    return quad;
+}
+
+void screen_set_copies(Screen *s, const ScreenCopy *copies, int count)
+{
+    if (count > SCREEN_MAX_COPIES)
+        count = SCREEN_MAX_COPIES;
+    if (count < 0)
+        count = 0;
+    memcpy(s->copies, copies, sizeof(ScreenCopy) * (size_t)count);
+    s->copy_count = count;
+}
+
+// As Cinema's CreateAdditionalScreens: each copy shares the surface mesh and the material (the video's texture and
+// the fade), hidden until the screen is shown.
+static void build_copies(Screen *s)
+{
+    for (int i = 0; i < s->copy_count; i++) {
+        const ScreenCopy *c = &s->copies[i];
+        char name[32];
+        snprintf(name, sizeof(name), "CinemaScreen (%d)", i);
+        void *mf = NULL, *renderer = NULL;
+        void *go = new_quad(name, &mf, &renderer);
+        if (!go)
+            break;
+        s->copy_go[i] = go;
+        s->h_copy_go[i] = keep(go);
+        s->copy_renderer[i] = renderer;
+        if (!mf || !renderer)
+            continue;
+        void *a[] = {s->mesh};
+        call("MeshFilter.sharedMesh", M.mf_set_shared_mesh, mf, a);
+        a[0] = s->material;
+        call("Renderer.material", M.set_material, renderer, a);
+        set_bool("Renderer.enabled", M.renderer_set_enabled, renderer, 0);
+        void *t = call("GameObject.transform", M.get_transform, go, NULL);
+        float pos[3], rot[3];
+        memcpy(pos, c->has_position ? c->position : s->placement.position, sizeof(pos));
+        memcpy(rot, c->has_rotation ? c->rotation : s->placement.rotation, sizeof(rot));
+        void *ap[] = {pos};
+        call("Transform.position", M.set_position, t, ap);
+        void *ae[] = {rot};
+        call("Transform.eulerAngles", M.set_euler, t, ae);
+        if (c->has_scale) {
+            float sc[3];
+            memcpy(sc, c->scale, sizeof(sc));
+            void *as[] = {sc};
+            call("Transform.localScale", M.set_local_scale, t, as);
+        }
+        LOG("screen: copy %d at (%.1f, %.1f, %.1f), rotation (%.0f, %.0f, %.0f)%s", i, pos[0], pos[1], pos[2], rot[0],
+            rot[1], rot[2], c->has_scale ? ", scaled" : "");
+    }
+}
+
 Screen *screen_create(const char *path, const ScreenPlacement *placement)
 {
     void *shader = screen_shader();
@@ -339,43 +420,21 @@ Screen *screen_create(const char *path, const ScreenPlacement *placement)
     s->placement = *placement;
     s->brightness = 1.0f;
 
-    int32_t quad_type = 5; // PrimitiveType.Quad
-    void *aq[] = {&quad_type};
-    s->quad = call("GameObject.CreatePrimitive", M.create_primitive, NULL, aq);
-    if (!s->quad)
+    // The mesh is in world units (built once the video's aspect ratio is known).
+    s->quad = new_quad("CinemaScreen", &s->mesh_filter, &s->renderer);
+    if (!s->quad || !s->mesh_filter || !s->renderer)
         goto fail;
     s->h_quad = keep(s->quad);
-    void *an[] = {il2cpp.string_new("CinemaScreen")};
-    call("Object.name", M.set_name, s->quad, an);
     s->transform = call("GameObject.transform", M.get_transform, s->quad, NULL);
     void *ap[] = {s->placement.position};
     call("Transform.position", M.set_position, s->transform, ap);
     void *ae[] = {s->placement.rotation};
     call("Transform.eulerAngles", M.set_euler, s->transform, ae);
-    // The mesh is in world units (built once the video's aspect ratio is known); the primitive's collider would only
-    // catch pointers and sabers.
-    void *amf[] = {bridge_type_object(M.mesh_filter_class)};
-    s->mesh_filter = call("GameObject.GetComponent(MeshFilter)", M.get_component, s->quad, amf);
-    if (!s->mesh_filter)
-        goto fail;
-    if (M.collider_class) {
-        void *acl[] = {bridge_type_object(M.collider_class)};
-        void *collider = call("GameObject.GetComponent(Collider)", M.get_component, s->quad, acl);
-        if (collider) {
-            void *d[] = {collider};
-            call("Object.Destroy(Collider)", M.destroy, NULL, d);
-        }
-    }
-
     s->material = new_material();
     if (!s->material)
         goto fail;
     s->h_material = keep(s->material);
     apply_color(s);
-    void *ar[] = {bridge_type_object(M.renderer_class)};
-    s->renderer = call("GameObject.GetComponent(Renderer)", M.get_component, s->quad, ar);
-    if (!s->renderer)
-        goto fail;
     void *amat[] = {s->material};
     call("Renderer.material", M.set_material, s->renderer, amat);
     set_bool("Renderer.enabled", M.renderer_set_enabled, s->renderer, 0);
@@ -423,6 +482,12 @@ void screen_destroy(Screen *s)
         void *a[] = {s->material};
         call("Object.Destroy(Material)", M.destroy, NULL, a);
     }
+    for (int i = 0; i < s->copy_count; i++)
+        if (s->copy_go[i]) {
+            void *a[] = {s->copy_go[i]};
+            call("Object.Destroy(GameObject)", M.destroy, NULL, a);
+            il2cpp.gchandle_free(s->h_copy_go[i]);
+        }
     if (s->quad) {
         void *a[] = {s->quad};
         call("Object.Destroy(GameObject)", M.destroy, NULL, a);
@@ -472,6 +537,7 @@ ScreenState screen_update(Screen *s)
     call("VideoPlayer.targetTexture", M.set_target_tex, s->vp, at);
     call("Material.mainTexture", M.set_main_tex, s->material, at);
     build_mesh(s, s->placement.height * (float)w / (float)h, s->placement.height);
+    build_copies(s);
     LOG("screen: prepared %ux%u, %.2f s", w, h, s->length);
     s->state = SCREEN_READY;
     return s->state;
@@ -482,6 +548,9 @@ double screen_length(Screen *s) { return s->length; }
 void screen_set_visible(Screen *s, int visible)
 {
     set_bool("Renderer.enabled", M.renderer_set_enabled, s->renderer, visible);
+    for (int i = 0; i < s->copy_count; i++)
+        if (s->copy_renderer[i])
+            set_bool("Renderer.enabled", M.renderer_set_enabled, s->copy_renderer[i], visible);
 }
 
 void screen_set_brightness(Screen *s, float brightness)

@@ -19,6 +19,7 @@ self-hosted service around yt-dlp that returns a finished MP4.
 | Gameplay playback (step 3) | ✅ 2026-12-19: video in sync in levels, 90 fps in VR (below) |
 | Placement and environment (step 4) | ✅ 2026-12-19: placement, curvature, environment changes and `environmentName` on the console, checked in VR with Siggi; transparency, bloom and colour blending not possible (below) |
 | Menu (step 5) | ✅ 2026-12-19: level detail panel (Download/Cancel/Retry), video preview and settings dialog, tested in FPFC and checked on screenshots; the offset tweak moved after the release (below) |
+| Additional screens (step 6) | ✅ 2026-12-19: `additionalScreens` as on PC, tested in FPFC with Drip and Toothless (below) |
 | Plan | ✅ Agreed with Siggi 2026-12-19 (decisions below) |
 
 ## What we know
@@ -254,6 +255,20 @@ self-hosted service around yt-dlp that returns a finished MP4.
 - For development: with `/data/beatsaber/cinema/dump-ui` present, the level detail view's object tree (names,
   anchors, positions, components) and the rows' positions go to the log.
 
+### Additional screens (step 6, 2026-12-19)
+
+- As Cinema's `CreateAdditionalScreens`: one copy of the screen per `additionalScreens` entry, sharing its surface mesh
+  and material (one video, one fade). Position and rotation are world space; unset ones keep the main screen's; a
+  `scale` replaces the copy's local scale of 1 (Drip's 0.05 makes 1.75 m copies of its 35 m screen). Built when the
+  video is prepared (`screen_set_copies`, `build_copies` in `src/screen.c`); in levels only, not in the preview (as
+  on PC). At most 32.
+- In Siggi's library 3 maps use it: Drip (41a10) and IYKYK (41bc6), two small screens at the player's sides, and
+  Toothless Dancing Meme (38bcd), eleven unscaled ones.
+- Tested in FPFC: Drip in KDAEnvironment showed both copies at the sides, in sync (drift +0.03 s), frame time as
+  before (3.5 ms average). Toothless: all eleven placed as logged; its video is a "chroma keyed" cat on a dark
+  background meant to be see-through, and the PS4 screen is opaque (step 4), so its three screens 1 m in front of
+  the player are dark boxes that block much of the view. Not specific to step 6.
+
 ## Steps
 
 1. ✅ **Recon on the console** (results above).
@@ -273,7 +288,7 @@ self-hosted service around yt-dlp that returns a finished MP4.
 Steps 6–9 were one "Later" step until Siggi split them and set this order (2026-12-19). No automatic downloads
 (Siggi, 2026-12-19): only the Download button (step 5).
 
-6. **`additionalScreens`:** the extra screens a config places around the environment.
+6. ✅ **`additionalScreens`** (2026-12-19, results above): the extra screens a config places around the environment.
 7. **Bundled configs** for maps without one.
 8. **`colorCorrection`.**
 9. **`vignette`.**

@@ -228,6 +228,12 @@ static void hook_atsc_start(void *self, const MethodInfo *mi)
         P.screen = screen_create(g_next.video_path, &placement);
         if (!P.screen)
             return;
+        if (g_next.cfg.additional_screen_count > 0) {
+            ScreenCopy copies[SCREEN_MAX_COPIES];
+            int n = videoconfig_additional_screens(g_next.folder, copies, SCREEN_MAX_COPIES);
+            screen_set_copies(P.screen, copies, n);
+            LOG("player: %d additional screen%s", n, n == 1 ? "" : "s");
+        }
     }
     snprintf(P.folder, sizeof(P.folder), "%s", g_next.folder);
     snprintf(P.environment, sizeof(P.environment), "%s", g_next.environment);

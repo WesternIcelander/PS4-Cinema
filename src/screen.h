@@ -15,12 +15,24 @@ typedef struct ScreenPlacement {
     int curve_y_axis;  // curve vertically instead
 } ScreenPlacement;
 
+// A copy of the screen (the config's additionalScreens, step 6): as Cinema, the same surface and video somewhere
+// else. Unset values keep the main screen's position and rotation and a scale of 1; position and rotation are world
+// space, the scale multiplies the main screen's size.
+typedef struct ScreenCopy {
+    int has_position, has_rotation, has_scale;
+    float position[3], rotation[3], scale[3];
+} ScreenCopy;
+
+#define SCREEN_MAX_COPIES 32
+
 // Resolves the Unity methods. Returns 0 if everything was found.
 int screen_init(void);
 
 // Creates the screen (hidden) and starts preparing the video at `path` (absolute). NULL on failure.
 Screen *screen_create(const char *path, const ScreenPlacement *placement);
 void screen_destroy(Screen *s);
+// Sets the copies (at most SCREEN_MAX_COPIES), before the screen is READY: they are built with the surface.
+void screen_set_copies(Screen *s, const ScreenCopy *copies, int count);
 
 typedef enum { SCREEN_PREPARING, SCREEN_READY, SCREEN_FAILED } ScreenState;
 // Call every frame: finishes setup once the video is prepared (texture, aspect ratio, the size limit).
