@@ -18,7 +18,7 @@ self-hosted service around yt-dlp that returns a finished MP4.
 | Downloader (step 2) | ✅ 2026-12-19: downloads from YTSucks on the console, resume, errors (below) |
 | Gameplay playback (step 3) | ✅ 2026-12-19: video in sync in levels, 90 fps in VR (below) |
 | Placement and environment (step 4) | ✅ 2026-12-19: placement, curvature, environment changes and `environmentName` on the console, checked in VR with Siggi; transparency, bloom and colour blending not possible (below) |
-| Menu (step 5) | 🟡 Level detail panel (Download/Cancel/Retry), video preview and settings dialog work in FPFC (below); the look checked on screenshots; open: the per-map offset tweak (ask Siggi) |
+| Menu (step 5) | ✅ 2026-12-19: level detail panel (Download/Cancel/Retry), video preview and settings dialog, tested in FPFC and checked on screenshots; the offset tweak moved after the release (below) |
 | Plan | ✅ Agreed with Siggi 2026-12-19 (decisions below) |
 
 ## What we know
@@ -222,7 +222,7 @@ self-hosted service around yt-dlp that returns a finished MP4.
   a 190 ms frame as the first level of the session began, otherwise ≤ 75 ms at level starts). Videos in sync within
   2 s of the start. The end-of-song stall detection (step 3) worked at every song's end.
 
-### Menu (step 5, 2026-12-19, in progress)
+### Menu (step 5, 2026-12-19)
 
 - **Level detail panel** (`src/menu.c`, as Cinema's `LevelDetailViewController`): after
   `StandardLevelDetailView.RefreshContent` (CustomMaps hooks it too; the detour chains), a copy of the ActionButtons
@@ -249,8 +249,8 @@ self-hosted service around yt-dlp that returns a finished MP4.
   yours to /data/beatsaber/cinema.ini)", buttons Turn off/on and Close. Saved as `enabled = on|off` in
   `cinema.ini` (only that line is rewritten). Off: no panel, no preview, no video or environment changes in levels
   (`environmentName` too: the map plays in its own environment). Tested in FPFC: off, kept after a restart, on again.
-- **Not done:** Cinema's per-map offset tweak (on PC in its video menu, a tab beside the level list, which also
-  searches YouTube and deletes videos). Needs Siggi's choice of where it goes on PS4.
+- **Left out:** Cinema's per-map offset tweak (on PC in its video menu, a tab beside the level list, which also
+  searches YouTube and deletes videos). Siggi, 2026-12-19: leave it out for now (step 8).
 - For development: with `/data/beatsaber/cinema/dump-ui` present, the level detail view's object tree (names,
   anchors, positions, components) and the rows' positions go to the log.
 
@@ -265,13 +265,13 @@ self-hosted service around yt-dlp that returns a finished MP4.
    moves and hides per environment (`EnvironmentController.cs`) and the config's `environment[]` modifications
    (Siggi, 2026-12-19); `environmentName`: a map's config environment is loaded only if the video plays; without the
    video (mod disabled, no video downloaded) the level plays in the map's own environment (Siggi, 2026-12-19).
-5. **Menu:** video preview on the level-select screen (with song preview); in the level details "video available /
+5. ✅ **Menu** (2026-12-19, results above): video preview on the level-select screen (with song preview); in the level details "video available /
    missing / downloading n% / error" and a Download button above Practice and Play, as on PC (videos download only
    when the player presses it; Siggi, 2026-12-19); a settings page through `custommaps_add_menu_button`
-   (enable, offset tweak; server and token shown as set or not).
+   (enable; server and token shown as set or not).
 6. **Later:** `colorCorrection`, `vignette`, `additionalScreens`, bundled configs for maps
    without one. No automatic downloads (Siggi, 2026-12-19): only the Download button (step 5).
 7. **Release (first version):** README with YTSucks setup (Docker, token) and `cinema.ini`.
 8. **After the first release** (Siggi, 2026-12-19: "later later"): multiplayer, as Cinema on PC (multiplayer
    placement (0, 5, 67), height 17, no environment changes). Needs CustomMaps to allow custom levels in multiplayer
-   first (it keeps them off).
+   first (it keeps them off). The per-map offset tweak (Siggi, 2026-12-19: "leave it out for now").
