@@ -16,7 +16,7 @@ self-hosted service around yt-dlp that returns a finished MP4.
 | Repository | ✅ Submodules (bridge, CustomMaps), CLAUDE.md, PS4 lock hook, plugin skeleton that builds |
 | Recon (step 1) | ✅ 2026-12-19: VideoPlayer plays MP4 files on PS4, 90 fps in VR with 1080p; the screen shader is solved (below) |
 | Downloader (step 2) | ✅ 2026-12-19: downloads from YTSucks on the console, resume, errors (below) |
-| Gameplay playback (step 3) | ✅ 2026-12-19 in FPFC: video in sync in levels (below); VR performance run with Siggi still to do |
+| Gameplay playback (step 3) | ✅ 2026-12-19: video in sync in levels, 90 fps in VR (below) |
 | Placement (step 4) | ⬜ Next |
 | Plan | ✅ Agreed with Siggi 2026-12-19 (decisions below) |
 
@@ -153,7 +153,13 @@ self-hosted service around yt-dlp that returns a finished MP4.
   140 s, also with Super Fast Song ×1.5), ABCD (offset +120 ms: starts at once; 0.2 s ahead after the first seek,
   corrected in ~6 s), pause/resume, restart (screen rebuilt), quit, level failed. Fade at the end, `endVideoAt` and
   `loop` are in the code but untested.
-- **To do with Siggi:** a VR performance run in a level (frame times with the video playing).
+- **VR run with Siggi (2026-12-19):** ABCD (1280×720) and Respectless (1920×1080), played in the headset. Steady
+  90 fps: 900 frames per 10 s, average 11.12 ms, 0–2 frames over 13 ms per 10 s. One 60–70 ms frame in the
+  first 10 s of each level (when the video starts or the level begins; not traced) and a 0.2 s frame when a level
+  ended (the game's transition). Drift stayed at 0–20 ms through both songs.
+- **End of song:** the clock stays "playing" with its time stopped while the level finishes, so the video ran on
+  and was seeked back 0.3 s just before the results. Fixed: a song time that hasn't moved for 0.1 s counts as
+  paused. Not yet checked on the console (needs a level played to its end).
 - For tests: `/data/beatsaber/Playlists/cinema-test.bplist` on the console lists the six maps with videos; with
   FPFC the Solo → All Songs search reaches them (`click` the on-screen keyboard's letters).
 
@@ -180,7 +186,7 @@ self-hosted service around yt-dlp that returns a finished MP4.
 
 1. ✅ **Recon on the console** (results above).
 2. ✅ **Downloader** (2026-12-19, results above).
-3. ✅ **Gameplay playback** (2026-12-19, results above; VR performance run to do): config parsing (both file names), a flat screen at the default solo placement, sync
+3. ✅ **Gameplay playback** (2026-12-19, results above): config parsing (both file names), a flat screen at the default solo placement, sync
    (offset, speed, 0.3 s resync, pause/resume/restart/fail), fade at the end / `endVideoAt`, `loop`, the 1080p limit.
 4. **Placement:** per-environment defaults from `Placement.cs`, config `screenPosition`/`Rotation`/`Height`,
    curvature (curved mesh), `bloom`, `transparency`.

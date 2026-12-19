@@ -40,6 +40,7 @@
 #define RESYNC_SECONDS 0.3
 #define SEEK_COOLDOWN_US (1000 * 1000)
 #define FADE_SECONDS   1.0
+#define STALL_US       (100 * 1000)
 #define NUDGE_START_SECONDS 0.05 // drift that starts a speed correction
 #define NUDGE_STOP_SECONDS  0.01
 #define NUDGE               0.02f // +-2 %: 50 ms in 2.5 s
@@ -72,6 +73,11 @@ static struct {
     float speed;            // last speed given to the player
     uint64_t seek_cooldown; // no drift check before this (process time, us)
     uint64_t next_drift_log;
+    uint64_t ft_last_us, ft_sum, ft_max; // frame times (us)
+    uint32_t ft_frames, ft_slow;
+    float last_song_time;
+    uint64_t song_moved_us;
+    int stalled;
     float nudge; // speed correction for drift (0, +NUDGE, -NUDGE)
     int32_t last_frame;
     int last_state;
@@ -188,6 +194,24 @@ void player_tick(void)
     if (frame == P.last_frame) // several MonoKernels tick per frame
         return;
     P.last_frame = frame;
+    // Frame times while a video level runs (90 fps in VR: 11.1 ms a frame), logged every 10 s.
+    uint64_t frame_us = sceKernelGetProcessTime();
+    if (P.ft_last_us) {
+        uint64_t dt = frame_us - P.ft_last_us;
+        P.ft_sum += dt;
+        P.ft_frames++;
+        if (dt > P.ft_max)
+            P.ft_max = dt;
+        if (dt > 13000)
+            P.ft_slow++;
+        if (P.ft_sum >= 10000000) {
+            LOG("player: frames: %u in %.1f s, avg %.2f ms, max %.1f ms, %u over 13 ms", P.ft_frames, P.ft_sum / 1e6,
+                P.ft_sum / 1000.0 / P.ft_frames, P.ft_max / 1000.0, P.ft_slow);
+            P.ft_sum = P.ft_max = 0;
+            P.ft_frames = P.ft_slow = 0;
+        }
+    }
+    P.ft_last_us = frame_us;
 
     if (!P.ready) {
         ScreenState st = screen_update(P.screen);
@@ -212,6 +236,18 @@ void player_tick(void)
         LOG("player: song %s at %.2f s", state == 0 ? "playing" : state == 1 ? "paused" : "stopped", song_time);
         P.last_state = state;
     }
+    // When the song ends, the level finishes with the clock still "playing" but its time stopped: the video would run
+    // on, then be seeked back. A song time that hasn't moved for 0.1 s counts as paused.
+    if (song_time != P.last_song_time) {
+        P.last_song_time = song_time;
+        P.song_moved_us = frame_us;
+    }
+    int stalled = state == 0 && frame_us - P.song_moved_us > STALL_US;
+    if (stalled != P.stalled) {
+        if (stalled)
+            LOG("player: song time stopped at %.2f s", song_time);
+        P.stalled = stalled;
+    }
 
     double length = screen_length(P.screen);
     double target = song_time * P.cfg.playback_speed + P.cfg.offset_ms / 1000.0 + LAG_SECONDS;
@@ -224,8 +260,8 @@ void player_tick(void)
     }
 
     int playing = screen_is_playing(P.screen);
-    if (state != 0 || target < 0 || target >= end) {
-        // Paused or stopped song, before the video's start or after its end: hold the picture.
+    if (state != 0 || stalled || target < 0 || target >= end) {
+        // Paused, stopped or stalled song, before the video's start or after its end: hold the picture.
         if (playing)
             screen_pause(P.screen);
         if (target < 0 || target >= end)
