@@ -18,7 +18,7 @@ self-hosted service around yt-dlp that returns a finished MP4.
 | Downloader (step 2) | ✅ 2026-12-19: downloads from YTSucks on the console, resume, errors (below) |
 | Gameplay playback (step 3) | ✅ 2026-12-19: video in sync in levels, 90 fps in VR (below) |
 | Placement and environment (step 4) | ✅ 2026-12-19: placement, curvature, environment changes and `environmentName` on the console, checked in VR with Siggi; transparency, bloom and colour blending not possible (below) |
-| Menu (step 5) | 🟡 Level detail panel (Download/Cancel/Retry), video preview and settings dialog work in FPFC (below); open: the look (no capture picture), the per-map offset tweak (ask Siggi) |
+| Menu (step 5) | 🟡 Level detail panel (Download/Cancel/Retry), video preview and settings dialog work in FPFC (below); the look checked on screenshots; open: the per-map offset tweak (ask Siggi) |
 | Plan | ✅ Agreed with Siggi 2026-12-19 (decisions below) |
 
 ## What we know
@@ -235,7 +235,7 @@ self-hosted service around yt-dlp that returns a finished MP4.
   `.part` file stays, so the next Download resumes).
 - **Tested in FPFC (2026-12-19):** Aria Math (11f8e): Download → server job → Cancel at 53 % → Download again →
   saved (58 MB) → "Video ready!", no button. Measured in world space: difficulty row 0.62–0.86 m, our button
-  0.45–0.61 m, Practice/Play 0.21–0.45 m. The capture card showed no picture, so the look is unchecked.
+  0.45–0.61 m, Practice/Play 0.21–0.45 m. Screenshots (FPFC, 2026-12-19): the panel fits between the difficulty row and Practice/Play, the preview plays behind the level list, the dialog reads well. The status colours needed `TMP_Text.color` (0x02D361F0): TMP ignores `Graphic.color`.
 - **Video preview** (`src/preview.c`): selecting a level whose video is downloaded prepares a screen at Cinema's menu
   placement ((0, 4, 16), 8 m high, automatic curvature). SongPreviewPlayer's private `CrossfadeTo` (0x01B487A0,
   every crossfade ends there): a non-default crossfade starts the preview, with the active channel's

@@ -61,7 +61,7 @@
 #define RVA_RT_GET_ANCHORED_POS       0x02E71BE0
 #define RVA_RT_SET_ANCHORED_POS       0x02E71CD0
 #define RVA_RT_GET_SIZE_DELTA         0x02E71DB0
-#define RVA_GRAPHIC_SET_COLOR         0x02F87030
+#define RVA_TMP_SET_COLOR             0x02D361F0  // TMP_Text.color (overrides Graphic.color, which TMP ignores)
 #define RVA_TRANSFORM_SET_SCALE       0x02E75D40 // set_localScale
 
 // The panel sits in the gap between the difficulty row and the ActionButtons row (LevelDetail's VerticalLayoutGroup
@@ -154,7 +154,7 @@ static int resolve(void)
     U.anchored_pos = rva("UnityEngine", "RectTransform", RVA_RT_GET_ANCHORED_POS);
     U.set_anchored_pos = rva("UnityEngine", "RectTransform", RVA_RT_SET_ANCHORED_POS);
     U.size_delta = rva("UnityEngine", "RectTransform", RVA_RT_GET_SIZE_DELTA);
-    U.set_color = rva("UnityEngine.UI", "Graphic", RVA_GRAPHIC_SET_COLOR);
+    U.set_color = rva("TMPro", "TMP_Text", RVA_TMP_SET_COLOR);
     U.set_text = named("TMPro", "TMP_Text", "set_text", 1);
     U.set_font_size = named("TMPro", "TMP_Text", "set_fontSize", 1);
     U.set_font_style = named("TMPro", "TMP_Text", "set_fontStyle", 1);
@@ -290,7 +290,7 @@ static int is_rect(void *transform)
 static void set_color(void *graphic, Color c)
 {
     void *args[1] = {&c};
-    call("Graphic.color", U.set_color, graphic, args);
+    call("TMP_Text.color", U.set_color, graphic, args);
 }
 
 static void set_text(void *text, const char *s)
