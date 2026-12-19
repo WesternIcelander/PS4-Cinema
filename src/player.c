@@ -64,24 +64,24 @@
 #define NUDGE               0.02f // +-2 %: 50 ms in 2.5 s
 
 // Cinema's placements (Placement.cs): the default for solo play, and per environment. Curvature -1: automatic.
-static const ScreenPlacement k_solo_placement = {{0.0f, 12.4f, 67.8f}, {-7.0f, 0.0f, 0.0f}, 25.0f, -1, 0, 0, 0};
+static const ScreenPlacement k_solo_placement = {{0.0f, 12.4f, 67.8f}, {-7.0f, 0.0f, 0.0f}, 25.0f, -1, 0, 0};
 static const struct {
     const char *environment;
     ScreenPlacement placement;
 } k_environment_placements[] = {
-    {"LinkinParkEnvironment", {{0, 6.2f, 52.7f}, {0, 0, 0}, 16, 0, 0, 0, 0}},
-    {"BTSEnvironment", {{0, 12.4f, 80}, {-7, 0, 0}, 25, -1, 0, 0, 0}},
-    {"OriginsEnvironment", {{0, 12.4f, 66.7f}, {-7, 0, 0}, 25, -1, 0, 0, 0}},
-    {"KaleidoscopeEnvironment", {{0, -0.5f, 35}, {0, 0, 0}, 12, -1, 0, 0, 0}},
-    {"InterscopeEnvironment", {{0, 6.3f, 37}, {0, 0, 0}, 12.5f, -1, 0, 0, 0}},
-    {"CrabRaveEnvironment", {{0, 5.46f, 40}, {-5, 0, 0}, 13, -1, 0, 0, 0}},
-    {"MonstercatEnvironment", {{0, 5.46f, 40}, {-5, 0, 0}, 13, -1, 0, 0, 0}},
-    {"SkrillexEnvironment", {{0, 1.5f, 40}, {0, 0, 0}, 12, -1, 0, 0, 0}},
-    {"WeaveEnvironment", {{0, 1.5f, 21}, {0, 0, 0}, 4.3f, 0, 0, 0, 0}},
-    {"PyroEnvironment", {{0, 12, 60}, {0, 0, 0}, 24, 0, 0, 0, 0}},
-    {"EDMEnvironment", {{0, 1.5f, 25}, {0, 0, 0}, 8, -1, 0, 0, 0}},
-    {"LizzoEnvironment", {{0, 8, 63}, {0, 0, 0}, 16, -1, 0, 0, 0}},
-    {"Dragons2Environment", {{0, 5.8f, 67}, {0, 0, 0}, 33, -1, 0, 0, 0}},
+    {"LinkinParkEnvironment", {{0, 6.2f, 52.7f}, {0, 0, 0}, 16, 0, 0, 0}},
+    {"BTSEnvironment", {{0, 12.4f, 80}, {-7, 0, 0}, 25, -1, 0, 0}},
+    {"OriginsEnvironment", {{0, 12.4f, 66.7f}, {-7, 0, 0}, 25, -1, 0, 0}},
+    {"KaleidoscopeEnvironment", {{0, -0.5f, 35}, {0, 0, 0}, 12, -1, 0, 0}},
+    {"InterscopeEnvironment", {{0, 6.3f, 37}, {0, 0, 0}, 12.5f, -1, 0, 0}},
+    {"CrabRaveEnvironment", {{0, 5.46f, 40}, {-5, 0, 0}, 13, -1, 0, 0}},
+    {"MonstercatEnvironment", {{0, 5.46f, 40}, {-5, 0, 0}, 13, -1, 0, 0}},
+    {"SkrillexEnvironment", {{0, 1.5f, 40}, {0, 0, 0}, 12, -1, 0, 0}},
+    {"WeaveEnvironment", {{0, 1.5f, 21}, {0, 0, 0}, 4.3f, 0, 0, 0}},
+    {"PyroEnvironment", {{0, 12, 60}, {0, 0, 0}, 24, 0, 0, 0}},
+    {"EDMEnvironment", {{0, 1.5f, 25}, {0, 0, 0}, 8, -1, 0, 0}},
+    {"LizzoEnvironment", {{0, 8, 63}, {0, 0, 0}, 16, -1, 0, 0}},
+    {"Dragons2Environment", {{0, 5.8f, 67}, {0, 0, 0}, 33, -1, 0, 0}},
 };
 
 // Placement for a level: the environment's default, then the config's screen fields (Placement.CreatePlacementForConfig).
@@ -235,7 +235,6 @@ static void hook_atsc_start(void *self, const MethodInfo *mi)
     end_level();
     if (with_video) {
         ScreenPlacement placement = placement_for(g_next.environment, &g_next.cfg);
-        placement.body = g_next.cfg.transparency == 0;
         P.screen = screen_create(g_next.video_path, &placement);
         if (!P.screen)
             return;

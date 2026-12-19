@@ -52,10 +52,9 @@
 #define RVA_MESH_SET_UV         0x02E27EA0
 #define RVA_MESH_SET_TRIANGLES  0x02E31750
 #define RVA_MF_SET_SHARED_MESH  0x02E236D0 // MeshFilter.sharedMesh
-#define RVA_TR_SET_PARENT       0x02E760D0 // SetParent(Transform, bool)
-#define RVA_TR_SET_LOCAL_POS    0x02E74670
-#define RVA_MAT_SET_RENDER_QUEUE 0x02E1CF00
 
+// No body (Cinema's "transparency": false puts a black body behind a see-through screen; this screen is opaque, so
+// it only made a 0.5% black edge: Siggi saw none in VR, 2026-12-19).
 // No bloom (Cinema's "bloom"): on PS4 the game's bloom comes from the framebuffer alpha, and alpha over the screen
 // also lifts the video's blacks to grey (a glow layer writing alpha 0.15, 2026-12-19: Siggi saw no glow, only grey
 // blacks), so the screen writes RGB only.
@@ -72,7 +71,6 @@ static struct {
         *set_play_on_awake, *play, *pause, *stop, *is_playing, *get_time, *set_time, *set_speed, *set_skip_on_drop,
         *length, *width, *height, *set_audio_mode, *add_error;
     const MethodInfo *mesh_ctor, *mesh_set_vertices, *mesh_set_uv, *mesh_set_triangles, *mf_set_shared_mesh;
-    const MethodInfo *set_parent, *set_local_pos, *set_render_queue;
     Il2CppClass *vp_class, *renderer_class, *material_class, *rt_class, *error_handler_class;
     Il2CppClass *mesh_class, *mesh_filter_class, *collider_class, *vector3_class, *vector2_class, *int_class;
     void *shader; // UI/Default
@@ -80,10 +78,8 @@ static struct {
 } M;
 
 struct Screen {
-    uint32_t h_quad, h_material, h_vp, h_rt, h_mesh, h_body, h_body_material; // GC handles
+    uint32_t h_quad, h_material, h_vp, h_rt, h_mesh; // GC handles
     void *quad, *transform, *renderer, *material, *vp, *rt, *mesh, *mesh_filter;
-    void *body, *body_renderer, *body_material, *body_mesh_filter; // NULL without a body
-    int visible;
     ScreenPlacement placement;
     ScreenState state;
     double length;
@@ -175,9 +171,6 @@ int screen_init(void)
     R(mesh_set_uv, "UnityEngine", "Mesh", RVA_MESH_SET_UV);
     R(mesh_set_triangles, "UnityEngine", "Mesh", RVA_MESH_SET_TRIANGLES);
     R(mf_set_shared_mesh, "UnityEngine", "MeshFilter", RVA_MF_SET_SHARED_MESH);
-    R(set_parent, "UnityEngine", "Transform", RVA_TR_SET_PARENT);
-    R(set_local_pos, "UnityEngine", "Transform", RVA_TR_SET_LOCAL_POS);
-    R(set_render_queue, "UnityEngine", "Material", RVA_MAT_SET_RENDER_QUEUE);
 #undef R
     M.vp_class = bridge_find_class(NULL, "UnityEngine.Video", "VideoPlayer");
     M.renderer_class = bridge_find_class(NULL, "UnityEngine", "Renderer");
@@ -261,67 +254,6 @@ static void apply_color(Screen *s)
     set_color(s->material, c, c, c, 1.0f);
 }
 
-// Cinema shows the body only while the screen is fully faded in.
-static void apply_body(Screen *s)
-{
-    if (s->body_renderer)
-        set_bool("Renderer.enabled", M.renderer_set_enabled, s->body_renderer, s->visible && s->brightness >= 1.0f);
-}
-
-static void destroy_component(void *go, Il2CppClass *klass)
-{
-    if (!klass)
-        return;
-    void *a[] = {bridge_type_object(klass)};
-    void *c = call("GameObject.GetComponent", M.get_component, go, a);
-    if (c) {
-        void *d[] = {c};
-        call("Object.Destroy(Component)", M.destroy, NULL, d);
-    }
-}
-
-// Cinema's screen body: the screen's surface again, 1% larger, a little behind it, black. It hides what's behind the
-// screen's edges (with the opaque screen it shows as a thin black frame).
-static void create_body(Screen *s)
-{
-    int32_t quad_type = 5;
-    void *aq[] = {&quad_type};
-    s->body = call("GameObject.CreatePrimitive", M.create_primitive, NULL, aq);
-    if (!s->body)
-        return;
-    s->h_body = keep(s->body);
-    void *an[] = {il2cpp.string_new("CinemaScreenBody")};
-    call("Object.name", M.set_name, s->body, an);
-    destroy_component(s->body, M.collider_class);
-    void *tr = call("GameObject.transform", M.get_transform, s->body, NULL);
-    uint8_t world_stays = 0;
-    void *apar[] = {s->transform, &world_stays};
-    call("Transform.SetParent", M.set_parent, tr, apar);
-    const float *p = s->placement.position;
-    float distance = sqrtf(p[0] * p[0] + p[1] * p[1] + p[2] * p[2]);
-    float local[3] = {0, 0, distance / 250.0f > 0.05f ? distance / 250.0f : 0.05f};
-    void *alp[] = {local};
-    call("Transform.localPosition", M.set_local_pos, tr, alp);
-    float scale[3] = {1.01f, 1.01f, 1.01f};
-    void *asc[] = {scale};
-    call("Transform.localScale", M.set_local_scale, tr, asc);
-    void *amf[] = {bridge_type_object(M.mesh_filter_class)};
-    s->body_mesh_filter = call("GameObject.GetComponent(MeshFilter)", M.get_component, s->body, amf);
-    s->body_material = new_material();
-    if (!s->body_material || !s->body_mesh_filter)
-        return;
-    s->h_body_material = keep(s->body_material);
-    set_color(s->body_material, 0, 0, 0, 1);
-    set_i32("Material.renderQueue", M.set_render_queue, s->body_material, 2999); // before the screen
-    void *ar[] = {bridge_type_object(M.renderer_class)};
-    s->body_renderer = call("GameObject.GetComponent(Renderer)", M.get_component, s->body, ar);
-    if (!s->body_renderer)
-        return;
-    void *amat[] = {s->body_material};
-    call("Renderer.material", M.set_material, s->body_renderer, amat);
-    set_bool("Renderer.enabled", M.renderer_set_enabled, s->body_renderer, 0);
-}
-
 // The screen surface, as Cinema's CurvedSurface: `segments` strips along an arc of `degrees`, centred on the
 // object's origin, facing -z (the player). Automatic curvature: the arc's radius is the screen's distance from the
 // origin, so the screen bends around the player.
@@ -385,8 +317,6 @@ static void build_mesh(Screen *s, float width, float height)
     call("Mesh.triangles", M.mesh_set_triangles, mesh, a);
     a[0] = mesh;
     call("MeshFilter.sharedMesh", M.mf_set_shared_mesh, s->mesh_filter, a);
-    if (s->body_mesh_filter)
-        call("MeshFilter.sharedMesh", M.mf_set_shared_mesh, s->body_mesh_filter, a);
     if (s->mesh) {
         void *d[] = {s->mesh};
         call("Object.Destroy(Mesh)", M.destroy, NULL, d);
@@ -449,10 +379,6 @@ Screen *screen_create(const char *path, const ScreenPlacement *placement)
     void *amat[] = {s->material};
     call("Renderer.material", M.set_material, s->renderer, amat);
     set_bool("Renderer.enabled", M.renderer_set_enabled, s->renderer, 0);
-    if (placement->body)
-        create_body(s);
-    if (s->body)
-        LOG("screen: with a body");
 
     void *av[] = {bridge_type_object(M.vp_class)};
     s->vp = call("GameObject.AddComponent(VideoPlayer)", M.add_component, s->quad, av);
@@ -497,11 +423,7 @@ void screen_destroy(Screen *s)
         void *a[] = {s->material};
         call("Object.Destroy(Material)", M.destroy, NULL, a);
     }
-    if (s->body_material) {
-        void *a[] = {s->body_material};
-        call("Object.Destroy(Material)", M.destroy, NULL, a);
-    }
-    if (s->quad) { // the body goes with it (child)
+    if (s->quad) {
         void *a[] = {s->quad};
         call("Object.Destroy(GameObject)", M.destroy, NULL, a);
     }
@@ -509,7 +431,7 @@ void screen_destroy(Screen *s)
         void *a[] = {s->mesh};
         call("Object.Destroy(Mesh)", M.destroy, NULL, a);
     }
-    uint32_t handles[] = {s->h_quad, s->h_material, s->h_vp, s->h_rt, s->h_mesh, s->h_body, s->h_body_material};
+    uint32_t handles[] = {s->h_quad, s->h_material, s->h_vp, s->h_rt, s->h_mesh};
     for (size_t i = 0; i < sizeof(handles) / sizeof(handles[0]); i++)
         if (handles[i])
             il2cpp.gchandle_free(handles[i]);
@@ -559,9 +481,7 @@ double screen_length(Screen *s) { return s->length; }
 
 void screen_set_visible(Screen *s, int visible)
 {
-    s->visible = visible;
     set_bool("Renderer.enabled", M.renderer_set_enabled, s->renderer, visible);
-    apply_body(s);
 }
 
 void screen_set_brightness(Screen *s, float brightness)
@@ -574,7 +494,6 @@ void screen_set_brightness(Screen *s, float brightness)
         return;
     s->brightness = brightness;
     apply_color(s);
-    apply_body(s);
 }
 
 void screen_play(Screen *s) { call("VideoPlayer.Play", M.play, s->vp, NULL); }

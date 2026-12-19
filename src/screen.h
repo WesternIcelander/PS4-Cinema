@@ -1,7 +1,7 @@
 #pragma once
 // A video screen in the world: a (curved) surface with Unity's VideoPlayer rendering into a RenderTexture, drawn with
 // UI/Default writing RGB only (Beat Saber uses the framebuffer alpha as bloom strength: alpha 1 would glow white).
-// Opaque (as Cinema with colorBlending off); optionally Cinema's black body behind it.
+// Opaque, as Cinema with colorBlending off.
 // Main thread only.
 
 typedef struct Screen Screen;
@@ -13,7 +13,6 @@ typedef struct ScreenPlacement {
     float curvature;   // degrees of arc; < 0: automatic (a circle around the player, as Cinema's "curved screen")
     int subsurfaces;   // mesh segments; 0: 32
     int curve_y_axis;  // curve vertically instead
-    int body;          // 1: a black body behind the screen hides the environment (Cinema's transparency off)
 } ScreenPlacement;
 
 // Resolves the Unity methods. Returns 0 if everything was found.

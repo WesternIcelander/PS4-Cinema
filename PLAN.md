@@ -17,7 +17,7 @@ self-hosted service around yt-dlp that returns a finished MP4.
 | Recon (step 1) | ✅ 2026-12-19: VideoPlayer plays MP4 files on PS4, 90 fps in VR with 1080p; the screen shader is solved (below) |
 | Downloader (step 2) | ✅ 2026-12-19: downloads from YTSucks on the console, resume, errors (below) |
 | Gameplay playback (step 3) | ✅ 2026-12-19: video in sync in levels, 90 fps in VR (below) |
-| Placement and environment (step 4) | 🟡 Placement, curvature, environment changes and `environmentName` work on the console (below); checked in VR with Siggi; body (`transparency: false`) done; bloom and colour blending not possible (below) |
+| Placement and environment (step 4) | 🟡 Placement, curvature, environment changes and `environmentName` work on the console (below); checked in VR with Siggi; transparency, bloom and colour blending not possible (below) |
 | Plan | ✅ Agreed with Siggi 2026-12-19 (decisions below) |
 
 ## What we know
@@ -210,8 +210,9 @@ self-hosted service around yt-dlp that returns a finished MP4.
   `Custom/CustomUI` has them (`_BlendSrcFactor`…; recon: `/data/beatsaber/cinema/recon` + `recon-shaders` logs the
   game's shaders and their properties), but on a plain mesh it drew nothing or black (tried: a new material, a copy
   of `UINoGlow` without its `ETC1_EXTERNAL_ALPHA` keyword, vertex colours, ImageView's TEXCOORD1/2). So the
-  screen stays `UI/Default`, opaque, as Cinema with colour blending off. `transparency: false` adds Cinema's black
-  body (the surface again, 1.01×, behind the screen by max(0.05, distance/250), shown only while fully faded in).
+  screen stays `UI/Default`, opaque, as Cinema with colour blending off. `transparency: false` (Cinema's black body
+  behind a see-through screen) is ignored: with the opaque screen the body was only a 0.5% black edge, which Siggi
+  didn't see in VR (YY, 2026-12-19); removed.
 - **Bloom:** not done. Beat Saber's bloom on PS4 comes from the framebuffer alpha, and alpha over the screen also
   lifts the video's blacks to grey. A glow layer writing alpha 0.15 × √`bloom` (2026-12-19): Siggi saw no glow in
   VR, only Chain My Heart's (`bloom` 2) black background turning grey. Removed; the config's `bloom` is ignored.
@@ -226,7 +227,7 @@ self-hosted service around yt-dlp that returns a finished MP4.
 2. ✅ **Downloader** (2026-12-19, results above).
 3. ✅ **Gameplay playback** (2026-12-19, results above): config parsing (both file names), a flat screen at the default solo placement, sync
    (offset, speed, 0.3 s resync, pause/resume/restart/fail), fade at the end / `endVideoAt`, `loop`, the 1080p limit.
-4. **Placement and environment:** per-environment defaults from `Placement.cs`, config `screenPosition`/`Rotation`/
+4. ✅ **Placement and environment** (2026-12-19, results above): per-environment defaults from `Placement.cs`, config `screenPosition`/`Rotation`/
    `Height`, curvature (curved mesh), `bloom`, `transparency`; environment changes as Cinema makes them: its default
    moves and hides per environment (`EnvironmentController.cs`) and the config's `environment[]` modifications
    (Siggi, 2026-12-19); `environmentName`: a map's config environment is loaded only if the video plays; without the
