@@ -12,7 +12,8 @@ Cinema brings the PC mod Cinema to Beat Saber on PS4 (CUSA12878, patch 2.04): a 
   `Zenject.MonoKernel.Update` (per-frame tick) and the gameplay hooks (`src/player.c`: video in levels, step 3;
   the screen itself is `src/screen.c`, environment changes `src/environment.c`, step 4). Only if `/data/beatsaber/cinema/recon` exists, it runs the step 1 test
   (`src/recon.c`, plays two test videos in the main menu; kept as an RVA reference);
-  `src/log.c` writes `/data/beatsaber/cinema.log` (read it over FTP). Build: `docker/build.sh SHARED=../Shared`
+  the menu (step 5) is `src/menu.c` (level detail panel) and `src/preview.c` (video preview), the sync both use
+  `src/sync.c`; `src/log.c` writes `/data/beatsaber/cinema.log` (read it over FTP). Build: `docker/build.sh SHARED=../Shared`
   → `bin/cinema.prx`.
 
 ## Background (checked 2026-12-19)

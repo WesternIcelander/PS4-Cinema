@@ -21,6 +21,7 @@
 #include "fsutil.h"
 #include "log.h"
 #include "player.h"
+#include "preview.h"
 #include "settings.h"
 #include "videoconfig.h"
 
@@ -571,6 +572,7 @@ static void hook_refresh(void *self, const MethodInfo *mi)
     VideoConfig cfg;
     int rc = level && player_level_folder(level, dir, sizeof(dir)) ? videoconfig_load(dir, &cfg, err, sizeof(err)) : -1;
     if (rc == -1) {
+        preview_select(NULL, NULL);
         hide();
         return;
     }
@@ -578,6 +580,7 @@ static void hook_refresh(void *self, const MethodInfo *mi)
     snprintf(G.folder, sizeof(G.folder), "%s", slash ? slash + 1 : dir);
     G.last_text[0] = 0;
     if (rc != 0) {
+        preview_select(NULL, NULL);
         show("The map's video config is broken", RED, NULL, ACT_NONE);
         LOG("menu: %s: config: %s", G.folder, err);
         return;
@@ -586,6 +589,7 @@ static void hook_refresh(void *self, const MethodInfo *mi)
     Settings settings;
     settings_load(&settings);
     G.server_set = settings.server[0] != 0;
+    preview_select(fs_file_size(G.video_path) > 0 ? G.video_path : NULL, &cfg);
     if (fs_file_size(G.video_path) <= 0 && !cfg.video_id[0] && !cfg.video_url[0]) {
         hide(); // nothing to download (as Cinema)
         return;

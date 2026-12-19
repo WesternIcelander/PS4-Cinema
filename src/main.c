@@ -16,6 +16,7 @@
 #include "log.h"
 #include "menu.h"
 #include "player.h"
+#include "preview.h"
 #include "recon.h"
 
 #define attr_public __attribute__((visibility("default")))
@@ -47,6 +48,7 @@ static void hook_tick(void *self, const MethodInfo *mi)
         recon_tick(menu_ready);
     player_tick();
     menu_tick();
+    preview_tick();
 }
 
 // Runs on the game's main thread right after il2cpp_init returns, before any managed code.
@@ -59,6 +61,7 @@ static void on_runtime_ready(void)
         if (player_install_hooks() != 0)
             LOG("gameplay hooks failed: no videos in levels");
         menu_install_hooks();
+        preview_install_hooks();
     }
 }
 

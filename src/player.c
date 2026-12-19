@@ -26,7 +26,9 @@
 #include "environment.h"
 #include "fsutil.h"
 #include "log.h"
+#include "preview.h"
 #include "screen.h"
+#include "sync.h"
 #include "videoconfig.h"
 
 // Offsets (2.04 dump).
@@ -51,17 +53,6 @@
 
 #define CUSTOM_PREFIX  "custom_level_"
 #define LAG_SECONDS    0.0667 // Cinema's PlaybackController adds this in gameplay
-#define RESYNC_SECONDS 0.3
-#define SEEK_COOLDOWN_US (1000 * 1000)
-#define FADE_SECONDS   1.0
-#define STALL_US       (100 * 1000)
-// Seeks land on a keyframe, up to about half a second either side of the time asked for. They aim this far ahead, so
-// the video lands ahead of the song, and is then held until the song catches up.
-#define SEEK_AHEAD_SECONDS 0.6
-#define HOLD_MAX_SECONDS   2.0
-#define NUDGE_START_SECONDS 0.05 // drift that starts a speed correction
-#define NUDGE_STOP_SECONDS  0.01
-#define NUDGE               0.02f // +-2 %: 50 ms in 2.5 s
 
 // Cinema's placements (Placement.cs): the default for solo play, and per environment. Curvature -1: automatic.
 static const ScreenPlacement k_solo_placement = {{0.0f, 12.4f, 67.8f}, {-7.0f, 0.0f, 0.0f}, 25.0f, -1, 0, 0};
@@ -129,18 +120,9 @@ static struct {
     char folder[512], environment[64];
     int env_frames; // frames to wait before changing the environment (0: done)
     int ready;
-    float speed;            // last speed given to the player
-    uint64_t seek_cooldown; // no drift check before this (process time, us)
-    uint64_t next_drift_log;
+    VideoSync sync;
     uint64_t ft_last_us, ft_sum, ft_max; // frame times (us)
     uint32_t ft_frames, ft_slow;
-    float last_song_time;
-    uint64_t song_moved_us;
-    int stalled;
-    float nudge; // speed correction for drift (0, +NUDGE, -NUDGE)
-    int started;      // the video has been started once
-    int synced;       // the video has been in sync once (until then the screen stays dark)
-    uint64_t hold_until; // the video is held (paused) until then, to let the song catch up (process time, us)
     int32_t last_frame;
     int last_state;
 } P;
@@ -191,6 +173,7 @@ static int level_folder(void *setup_data, char *out, size_t cap)
 
 static void hook_install_bindings(void *self, const MethodInfo *mi)
 {
+    preview_stop(); // the menu's screen goes when a level starts
     g_next.valid = 0;
     void *setup = *(void **)((uint8_t *)self + INSTALLER_SETUP_DATA);
     char err[128];
@@ -249,6 +232,8 @@ static void hook_atsc_start(void *self, const MethodInfo *mi)
     P.cfg = g_next.cfg;
     P.last_frame = -1;
     P.last_state = -1;
+    P.sync.tag = "player";
+    P.sync.lag = LAG_SECONDS;
     LOG("player: %s in %s: video %s, offset %.0f ms, speed %.2f%s", g_next.folder, g_next.environment, P.cfg.video_file,
         P.cfg.offset_ms,
         P.cfg.playback_speed, P.cfg.loop ? ", loop" : "");
@@ -261,14 +246,6 @@ static void hook_atsc_on_destroy(void *self, const MethodInfo *mi)
         end_level();
     }
     orig_atsc_on_destroy(self, mi);
-}
-
-static void set_speed(float speed)
-{
-    if (speed != P.speed) {
-        screen_set_speed(P.screen, speed);
-        P.speed = speed;
-    }
 }
 
 static int32_t frame_count(void)
@@ -333,107 +310,7 @@ void player_tick(void)
         LOG("player: song %s at %.2f s", state == 0 ? "playing" : state == 1 ? "paused" : "stopped", song_time);
         P.last_state = state;
     }
-    // When the song ends, the level finishes with the clock still "playing" but its time stopped: the video would run
-    // on, then be seeked back. A song time that hasn't moved for 0.1 s counts as paused.
-    if (song_time != P.last_song_time) {
-        P.last_song_time = song_time;
-        P.song_moved_us = frame_us;
-    }
-    int stalled = state == 0 && song_time > 1.0f && frame_us - P.song_moved_us > STALL_US;
-    if (stalled != P.stalled) {
-        if (stalled)
-            LOG("player: song time stopped at %.2f s", song_time);
-        P.stalled = stalled;
-    }
-
-    double length = screen_length(P.screen);
-    double target = song_time * P.cfg.playback_speed + P.cfg.offset_ms / 1000.0 + LAG_SECONDS;
-    double end = length;
-    if (P.cfg.end_video_at > 0 && P.cfg.end_video_at < end)
-        end = P.cfg.end_video_at;
-    if (P.cfg.loop && target >= 0 && length > 0) {
-        target = fmod(target, length);
-        end = length + 1; // no end, no fade
-    }
-
-    int playing = screen_is_playing(P.screen);
-    if (state != 0 || stalled || target < 0 || target >= end) {
-        // Paused, stopped or stalled song, before the video's start or after its end: hold the picture.
-        if (playing)
-            screen_pause(P.screen);
-        P.hold_until = 0;
-        if (target < 0 || target >= end)
-            screen_set_brightness(P.screen, 0);
-        return;
-    }
-
-    screen_set_brightness(P.screen, !P.synced ? 0.0f
-                                    : (float)(end - target < FADE_SECONDS ? (end - target) / FADE_SECONDS : 1.0));
-    uint64_t now = sceKernelGetProcessTime();
-    float base_speed = time_scale * (float)P.cfg.playback_speed;
-    if (P.hold_until) {
-        if (now < P.hold_until)
-            return;
-        P.hold_until = 0;
-        screen_play(P.screen);
-        P.seek_cooldown = now + 300 * 1000;
-        return;
-    }
-    if (!playing) {
-        // A seek in the frame the video starts is ignored the first time (the video then runs from 0), so the drift
-        // check comes early, and the screen stays dark until the video is in sync. After a pause the video is still
-        // where it stopped.
-        P.nudge = 0;
-        set_speed(base_speed);
-        screen_play(P.screen);
-        screen_seek(P.screen, target);
-        if (!P.started) {
-            P.started = 1;
-            P.synced = target < 0.5;
-            P.seek_cooldown = now + 200 * 1000;
-        } else {
-            P.seek_cooldown = now + SEEK_COOLDOWN_US;
-        }
-        LOG("player: video plays from %.2f s (song %.2f s)", target, song_time);
-        return;
-    }
-    if (now < P.seek_cooldown) {
-        set_speed(base_speed * (1.0f + P.nudge));
-        return;
-    }
-    double drift = target - screen_time(P.screen);
-    if (now >= P.next_drift_log) {
-        LOG("player: song %.2f s, video target %.2f s, drift %+.3f s%s", song_time, target, drift,
-            P.nudge > 0 ? ", catching up" : P.nudge < 0 ? ", slowing down" : "");
-        P.next_drift_log = now + 10000 * 1000;
-    }
-    if (fabs(drift) > RESYNC_SECONDS || (!P.synced && fabs(drift) > 0.1)) {
-        P.nudge = 0;
-        set_speed(base_speed);
-        if (drift < 0 && -drift < HOLD_MAX_SECONDS) {
-            // Ahead of the song: hold the picture until the song gets there.
-            LOG("player: video %.2f s ahead at %.2f s: holding", -drift, target);
-            screen_pause(P.screen);
-            P.hold_until = now + (uint64_t)(-drift / (base_speed > 0.01f ? base_speed : 1.0f) * 1e6);
-        } else {
-            LOG("player: drift %+.2f s at video %.2f s: seeking", drift, target);
-            screen_seek(P.screen, target + SEEK_AHEAD_SECONDS * base_speed);
-            P.seek_cooldown = now + SEEK_COOLDOWN_US;
-        }
-        return;
-    }
-    if (!P.synced) {
-        P.synced = 1;
-        LOG("player: video in sync (drift %+.3f s)", drift);
-    }
-    if (fabs(drift) > NUDGE_START_SECONDS) {
-        // The video clock runs slightly off the song's (about 1 ms per second): a small speed change brings it back
-        // without the jump of a seek.
-        P.nudge = drift > 0 ? NUDGE : -NUDGE;
-    } else if (fabs(drift) < NUDGE_STOP_SECONDS) {
-        P.nudge = 0;
-    }
-    set_speed(base_speed * (1.0f + P.nudge));
+    videosync_step(&P.sync, P.screen, &P.cfg, state == 0, song_time, time_scale, 1.0f);
 }
 
 typedef void (*init_env_info_fn)(void *self, void *override_settings, void *environments, const MethodInfo *mi);

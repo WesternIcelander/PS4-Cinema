@@ -18,7 +18,7 @@ self-hosted service around yt-dlp that returns a finished MP4.
 | Downloader (step 2) | ✅ 2026-12-19: downloads from YTSucks on the console, resume, errors (below) |
 | Gameplay playback (step 3) | ✅ 2026-12-19: video in sync in levels, 90 fps in VR (below) |
 | Placement and environment (step 4) | ✅ 2026-12-19: placement, curvature, environment changes and `environmentName` on the console, checked in VR with Siggi; transparency, bloom and colour blending not possible (below) |
-| Menu (step 5) | 🟡 Level detail panel with Download/Cancel/Retry works in FPFC (below); to do: video preview, settings page; look not checked (no capture picture) |
+| Menu (step 5) | 🟡 Level detail panel (Download/Cancel/Retry) and video preview work in FPFC (below); to do: settings page; look not checked (no capture picture) |
 | Plan | ✅ Agreed with Siggi 2026-12-19 (decisions below) |
 
 ## What we know
@@ -236,6 +236,14 @@ self-hosted service around yt-dlp that returns a finished MP4.
 - **Tested in FPFC (2026-12-19):** Aria Math (11f8e): Download → server job → Cancel at 53 % → Download again →
   saved (58 MB) → "Video ready!", no button. Measured in world space: difficulty row 0.62–0.86 m, our button
   0.45–0.61 m, Practice/Play 0.21–0.45 m. The capture card showed no picture, so the look is unchecked.
+- **Video preview** (`src/preview.c`): selecting a level whose video is downloaded prepares a screen at Cinema's menu
+  placement ((0, 4, 16), 8 m high, automatic curvature). SongPreviewPlayer's private `CrossfadeTo` (0x01B487A0,
+  every crossfade ends there): a non-default crossfade starts the preview, with the active channel's
+  `AudioSource.time` as the clock; the default music (preview over, or back to the menus) hides it. A level start
+  removes it. The sync core is shared with gameplay (`src/sync.c`, moved out of `player.c`).
+- **Tested in FPFC (2026-12-19):** Aria Math: preview from 67.6 s, in sync 2.2 s after selection (drift +0.012 s),
+  hidden when the menu music came back. ABCD: preview in sync at once; then the level played with drift −0.02 s
+  (the shared sync unchanged), and the preview came back after the level.
 - For development: with `/data/beatsaber/cinema/dump-ui` present, the level detail view's object tree (names,
   anchors, positions, components) and the rows' positions go to the log.
 
