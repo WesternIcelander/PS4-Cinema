@@ -97,8 +97,8 @@ self-hosted service around yt-dlp that returns a finished MP4.
    unsupported), with no setting to allow it: whoever wants it can change the code and build it themselves.
 3. **Maps without a `videoID`** can't be fetched from YTSucks with an ID, so their videos are copied to the console
    by hand. Done 2026-12-19, see "Console library" below.
-4. **First version:** after the "Later" step (step 6), i.e. steps 1–6, then the release (Siggi changed this on
-   2026-12-19; first it was steps 1–5). Environment changes belong to step 4.
+4. **First version:** steps 1–9, then the release (step 10). Siggi changed this on 2026-12-19: first it was steps
+   1–5, then steps 1–6 with one "Later" step, which Siggi split into steps 6–9. Environment changes belong to step 4.
 5. **It will be released.** Siggi's YTSucks server is private: other users run their own. No server address or
    token in code, git or release builds; the README explains how to set up YTSucks and configure the plugin.
 6. **Plain HTTP is allowed** for the YTSucks server (Siggi, 2026-12-19): some users run it on their LAN, where
@@ -250,7 +250,7 @@ self-hosted service around yt-dlp that returns a finished MP4.
   `cinema.ini` (only that line is rewritten). Off: no panel, no preview, no video or environment changes in levels
   (`environmentName` too: the map plays in its own environment). Tested in FPFC: off, kept after a restart, on again.
 - **Left out:** Cinema's per-map offset tweak (on PC in its video menu, a tab beside the level list, which also
-  searches YouTube and deletes videos). Siggi, 2026-12-19: leave it out for now (step 8).
+  searches YouTube and deletes videos). Siggi, 2026-12-19: leave it out for now (step 11).
 - For development: with `/data/beatsaber/cinema/dump-ui` present, the level detail view's object tree (names,
   anchors, positions, components) and the rows' positions go to the log.
 
@@ -269,9 +269,15 @@ self-hosted service around yt-dlp that returns a finished MP4.
    missing / downloading n% / error" and a Download button above Practice and Play, as on PC (videos download only
    when the player presses it; Siggi, 2026-12-19); a settings page through `custommaps_add_menu_button`
    (enable; server and token shown as set or not).
-6. **Later:** `colorCorrection`, `vignette`, `additionalScreens`, bundled configs for maps
-   without one. No automatic downloads (Siggi, 2026-12-19): only the Download button (step 5).
-7. **Release (first version):** README with YTSucks setup (Docker, token) and `cinema.ini`.
-8. **After the first release** (Siggi, 2026-12-19: "later later"): multiplayer, as Cinema on PC (multiplayer
+
+Steps 6–9 were one "Later" step until Siggi split them and set this order (2026-12-19). No automatic downloads
+(Siggi, 2026-12-19): only the Download button (step 5).
+
+6. **`additionalScreens`:** the extra screens a config places around the environment.
+7. **Bundled configs** for maps without one.
+8. **`colorCorrection`.**
+9. **`vignette`.**
+10. **Release (first version):** README with YTSucks setup (Docker, token) and `cinema.ini`.
+11. **After the first release** (Siggi, 2026-12-19: "later later"): multiplayer, as Cinema on PC (multiplayer
    placement (0, 5, 67), height 17, no environment changes). Needs CustomMaps to allow custom levels in multiplayer
    first (it keeps them off). The per-map offset tweak (Siggi, 2026-12-19: "leave it out for now").
