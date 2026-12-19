@@ -70,9 +70,20 @@ static void set_status(const char *folder, DownloadState state, float progress, 
     scePthreadMutexUnlock(&g_lock);
 }
 
+// A folder name under CustomLevels, or an official song's folder right under CN_OST_DIR: nothing that leaves them.
+static int valid_folder(const char *folder)
+{
+    if (!folder || !*folder || strlen(folder) >= FOLDER_MAX || strstr(folder, ".."))
+        return 0;
+    size_t ost = strlen(CN_OST_DIR);
+    if (strncmp(folder, CN_OST_DIR "/", ost + 1) == 0)
+        folder += ost + 1;
+    return *folder && !strchr(folder, '/');
+}
+
 int download_request(const char *folder)
 {
-    if (!folder || !*folder || strlen(folder) >= FOLDER_MAX || strchr(folder, '/'))
+    if (!valid_folder(folder))
         return -1;
     int rc = 0;
     scePthreadMutexLock(&g_lock);
@@ -463,7 +474,10 @@ static void run_job(const char *folder)
     job.headers[nh] = (HttpsHeader){NULL, NULL};
 
     char map_dir[512], err[128], path[800];
-    snprintf(map_dir, sizeof(map_dir), "%s/%s", CN_LEVELS_DIR, folder);
+    if (folder[0] == '/')
+        snprintf(map_dir, sizeof(map_dir), "%s", folder); // an official song's folder (step 7)
+    else
+        snprintf(map_dir, sizeof(map_dir), "%s/%s", CN_LEVELS_DIR, folder);
     VideoConfig cfg;
     int rc = videoconfig_load(map_dir, &cfg, err, sizeof(err));
     if (rc != 0) {
@@ -485,6 +499,10 @@ static void run_job(const char *folder)
     LOG("download: %s: %s %s -> %s", folder, cfg.video_id[0] ? "videoID" : "videoUrl",
         cfg.video_id[0] ? cfg.video_id : cfg.video_url, cfg.video_file);
     set_status(folder, DL_SERVER, -1, NULL);
+    if (folder[0] == '/') {
+        fs_mkdir(CN_OST_DIR);
+        fs_mkdir(map_dir);
+    }
     char file_url[256];
     if (server_fetch(&job, &cfg, file_url, sizeof(file_url)) != 0 || g_cancel || fetch_file(&job, file_url, path) != 0) {
         set_status(folder, DL_ERROR, -1, job.message);

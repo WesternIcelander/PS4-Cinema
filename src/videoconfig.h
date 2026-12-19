@@ -32,6 +32,7 @@ typedef struct VideoConfig {
     int environment_count;               // entries in environment[] (read them with videoconfig_environment)
     char environment_name[64];           // environmentName: the environment to play in when the video plays, or ""
     // Step 6.
+    int bundled;                         // the config is the bundled one (step 7), not a file in the map folder
     int additional_screen_count;         // entries in additionalScreens[] (read them with videoconfig_additional_screens)
 } VideoConfig;
 
@@ -54,6 +55,13 @@ int videoconfig_additional_screens(const char *map_dir, ScreenCopy *out, int max
 // (reason in err). video_file: the config's videoFile (".mp4" added if missing, characters Windows forbids replaced
 // with '_', as Cinema does); without one, the title, else the video ID, else "video".
 int videoconfig_load(const char *map_dir, VideoConfig *out, char *err, size_t errcap);
+
+// Bundled configs (step 7): a map folder without a config file gets the one Cinema bundles for it, if any. Custom
+// maps are found by their SongCore hash: fn is CustomMaps' custommaps_map_hash (without it, only official songs).
+void videoconfig_set_hash_fn(void *fn);
+// The folder for an official song's video (it has no map folder): CN_OST_DIR/<song name>, with the characters Windows
+// forbids and '.' replaced by '_' (as Cinema's CinemaOSTVideos/<song name>). The folder may not exist yet.
+void videoconfig_ost_folder(const char *song_name, char *out, size_t cap);
 
 // Absolute path of the video file: map_dir/video_file.
 void videoconfig_video_path(const char *map_dir, const VideoConfig *cfg, char *out, size_t cap);

@@ -20,6 +20,7 @@ self-hosted service around yt-dlp that returns a finished MP4.
 | Placement and environment (step 4) | ✅ 2026-12-19: placement, curvature, environment changes and `environmentName` on the console, checked in VR with Siggi; transparency, bloom and colour blending not possible (below) |
 | Menu (step 5) | ✅ 2026-12-19: level detail panel (Download/Cancel/Retry), video preview and settings dialog, tested in FPFC and checked on screenshots; the offset tweak moved after the release (below) |
 | Additional screens (step 6) | ✅ 2026-12-19: `additionalScreens` as on PC, tested in FPFC with Drip and Toothless (below) |
+| Bundled configs (step 7) | ✅ 2026-12-19: Cinema's 136 bundled configs (custom maps by hash, official songs by name), tested in FPFC (below) |
 | Plan | ✅ Agreed with Siggi 2026-12-19 (decisions below) |
 
 ## What we know
@@ -272,6 +273,25 @@ self-hosted service around yt-dlp that returns a finished MP4.
   right of the player: the main screen is at (1, 0.5, 1), 3 m tall. Seen from 3 m back, the cat dances on a dark grey
   rectangle. **Open:** Siggi checks the map in PC Cinema; ask Siggi what the check found.
 
+### Bundled configs (step 7, 2026-12-19)
+
+- **Licence** (Siggi, 2026-12-19): the plugin's source is MIT (`LICENSE`); `bundled/configs.json` is copied unchanged
+  from Kevga's Cinema (commit 9c8bcb8) and stays GPL v3 (`bundled/LICENSE`, `bundled/README.md`). It is built into
+  `cinema.prx` (`src/bundled.c`, `.incbin`), so the compiled plugin as a whole is distributed under the GPL v3.
+- As Cinema's `GetConfigFromBundledConfigs`: a map folder without a config file gets the bundled one, if any. 136
+  entries: 110 custom maps by `custom_level_<SongCore hash>` (CustomMaps' `custommaps_map_hash`, cached for the last
+  16 folders; it took under 20 ms on the console), 26 official songs by song name (both packs and OST: Linkin Park,
+  Imagine Dragons, Lizzo, Crab Rave…). All 110 custom maps are in Siggi's library, 93 of them without a config of
+  their own.
+- **Official songs** have no map folder: their video goes to `/data/beatsaber/cinema/OST/<song name>` (the
+  characters Windows forbids and '.' become '_', as Cinema's `CinemaOSTVideos/<song name>`), made on the first
+  download. The panel, preview, player and downloader take that folder like a map folder (the downloader accepts it
+  as an absolute path, nothing outside the OST folder).
+- Tested in FPFC: Feel Invincible (121f, no config of its own) showed "Video available", downloaded 20 MB and
+  played in sync (drift -0.03 s). Crab Rave (official) did the same into the OST folder (31 MB) and played on its
+  config's screen (40 m away, 15 m high) from video 35 s, in sync (drift -0.01 s). The bundled `colorCorrection`
+  and `vignette` values wait for steps 8 and 9.
+
 ## Steps
 
 1. ✅ **Recon on the console** (results above).
@@ -292,7 +312,7 @@ Steps 6–9 were one "Later" step until Siggi split them and set this order (202
 (Siggi, 2026-12-19): only the Download button (step 5).
 
 6. ✅ **`additionalScreens`** (2026-12-19, results above): the extra screens a config places around the environment.
-7. **Bundled configs** for maps without one.
+7. ✅ **Bundled configs** for maps without one (2026-12-19, results above).
 8. **`colorCorrection`.**
 9. **`vignette`.**
 10. **Release (first version):** README with YTSucks setup (Docker, token) and `cinema.ini`.

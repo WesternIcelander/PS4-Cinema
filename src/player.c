@@ -40,6 +40,8 @@
 #define ENV_INFO_SCENE_INFO    0x28 // EnvironmentInfoSO._sceneInfo
 #define SCENE_INFO_NAME        0x18 // SceneInfo._sceneName
 #define LEVEL_ID               0x18 // BeatmapLevel.levelID
+#define LEVEL_PRECALCULATED    0x14 // BeatmapLevel.hasPrecalculatedData (official levels)
+#define LEVEL_SONG_NAME        0x20 // BeatmapLevel.songName
 #define FS_LEVEL_DATA_AUDIO    0x10 // FileSystemBeatmapLevelData._audioClipPath
 #define ATSC_TIME_SCALE        0x80 // AudioTimeSyncController._timeScale
 #define ATSC_SONG_TIME         0x84 // AudioTimeSyncController._songTime
@@ -131,26 +133,43 @@ static struct {
 void player_set_level_folder_fn(void *fn) { g_level_folder = (custommaps_level_folder_fn)fn; }
 
 // The map folder of `level` (a BeatmapLevel), through CustomMaps (API 3), or 0 if it isn't a custom level.
+// An official level's folder for its video (step 7): CN_OST_DIR/<song name>, as Cinema's GetLevelPath. 0 if the level
+// isn't one.
+static int official_folder(void *level, char *out, size_t cap)
+{
+    if (!level || !*((uint8_t *)level + LEVEL_PRECALCULATED))
+        return 0;
+    Il2CppString *name = *(Il2CppString **)((uint8_t *)level + LEVEL_SONG_NAME);
+    char song[256];
+    if (!name || !bridge_string_utf8(name, song, sizeof(song))[0])
+        return 0;
+    videoconfig_ost_folder(song, out, cap);
+    return 1;
+}
+
 static int level_folder_by_id(void *level, char *out, size_t cap)
 {
     Il2CppString *id = level ? *(Il2CppString **)((uint8_t *)level + LEVEL_ID) : NULL;
     char level_id[256];
-    if (!g_level_folder || !id ||
-        strncmp(bridge_string_utf8(id, level_id, sizeof(level_id)), CUSTOM_PREFIX, strlen(CUSTOM_PREFIX)) != 0)
+    if (!id)
         return 0;
-    return g_level_folder(level_id, out, cap) == 0;
+    if (strncmp(bridge_string_utf8(id, level_id, sizeof(level_id)), CUSTOM_PREFIX, strlen(CUSTOM_PREFIX)) != 0)
+        return official_folder(level, out, cap);
+    return g_level_folder && g_level_folder(level_id, out, cap) == 0;
 }
 
 int player_level_folder(void *level, char *out, size_t cap) { return level_folder_by_id(level, out, cap); }
 
-// The map folder of the level in `setup_data`, or 0 if it isn't a custom level.
+// The map folder of the level in `setup_data` (an official song's: its OST folder), or 0 if there is none.
 static int level_folder(void *setup_data, char *out, size_t cap)
 {
     void *level = *(void **)((uint8_t *)setup_data + SETUP_BEATMAP_LEVEL);
     Il2CppString *id = level ? *(Il2CppString **)((uint8_t *)level + LEVEL_ID) : NULL;
     char level_id[256];
-    if (!id || strncmp(bridge_string_utf8(id, level_id, sizeof(level_id)), CUSTOM_PREFIX, strlen(CUSTOM_PREFIX)) != 0)
+    if (!id)
         return 0;
+    if (strncmp(bridge_string_utf8(id, level_id, sizeof(level_id)), CUSTOM_PREFIX, strlen(CUSTOM_PREFIX)) != 0)
+        return official_folder(level, out, cap);
     if (g_level_folder) {
         if (g_level_folder(level_id, out, cap) == 0)
             return 1;

@@ -16,6 +16,7 @@
 #include "log.h"
 #include "menu.h"
 #include "player.h"
+#include "videoconfig.h"
 #include "preview.h"
 #include "recon.h"
 
@@ -93,6 +94,7 @@ static void *attr_entry main_thread(void *arg)
             LOG("CustomMaps: no room for the Cinema button");
         if (cm() >= 3)
             player_set_level_folder_fn(custommaps_find("custommaps_level_folder"));
+        videoconfig_set_hash_fn(custommaps_find("custommaps_map_hash")); // bundled configs (step 7)
     } else {
         LOG("CustomMaps: not loaded");
     }

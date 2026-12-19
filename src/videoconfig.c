@@ -4,8 +4,11 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include <orbis/libkernel.h>
+
 #include "fsutil.h"
 #include "json.h"
+#include "log.h"
 
 // Removes comments and trailing commas (outside strings) in place, keeping everything else.
 static size_t clean_json(char *s, size_t len)
@@ -78,9 +81,115 @@ static void sanitize_file_name(char *s)
             *p = '_';
 }
 
-// Reads and parses the config in map_dir. 0 ok (free with close_config), -1 none, -2 broken (reason in err).
-static int open_config(const char *map_dir, Json *j, const JsonNode **root, char **text, char *err, size_t errcap)
+// --- Bundled configs (step 7) ----------------------------------------------------------------------------------
+
+extern const char cn_bundled_configs[]; // src/bundled.c: bundled/configs.json, NUL-terminated
+
+typedef int (*MapHashFn)(const char *folder_path, char out_hex[41]);
+static MapHashFn g_map_hash;
+
+void videoconfig_set_hash_fn(void *fn) { g_map_hash = (MapHashFn)fn; }
+
+void videoconfig_ost_folder(const char *song_name, char *out, size_t cap)
 {
+    while (*song_name == ' ' || *song_name == '\t' || *song_name == '\n' || *song_name == '\r')
+        song_name++;
+    char name[256];
+    snprintf(name, sizeof(name), "%s", song_name);
+    size_t n = strlen(name);
+    while (n && (name[n - 1] == ' ' || name[n - 1] == '\t' || name[n - 1] == '\n' || name[n - 1] == '\r'))
+        name[--n] = 0;
+    // As Cinema's Util.ReplaceIllegalFilesystemChars: the characters Windows forbids, and '.', become '_'.
+    for (unsigned char *p = (unsigned char *)name; *p; p++)
+        if (*p < 32 || strchr("\"<>|:*?\\/.", *p))
+            *p = '_';
+    snprintf(out, cap, "%s/%s", CN_OST_DIR, name);
+}
+
+// The SongCore hashes of the last few map folders (computing one reads the map's files). Any thread.
+#define HASH_CACHE 16
+static struct {
+    char dir[256], hex[41];
+} g_hash_cache[HASH_CACHE];
+static int g_hash_next;
+static volatile int g_hash_lock;
+
+static int map_hash(const char *map_dir, char hex[41])
+{
+    while (__sync_lock_test_and_set(&g_hash_lock, 1))
+        ;
+    int found = 0;
+    for (int i = 0; i < HASH_CACHE && !found; i++)
+        if (g_hash_cache[i].hex[0] && strcmp(g_hash_cache[i].dir, map_dir) == 0) {
+            memcpy(hex, g_hash_cache[i].hex, 41);
+            found = 1;
+        }
+    __sync_lock_release(&g_hash_lock);
+    if (found)
+        return 0;
+    if (!g_map_hash || strlen(map_dir) >= sizeof(g_hash_cache[0].dir))
+        return -1;
+    uint64_t t0 = sceKernelGetProcessTime();
+    if (g_map_hash(map_dir, hex) != 0)
+        return -1;
+    uint64_t us = sceKernelGetProcessTime() - t0;
+    if (us > 20000)
+        LOG("videoconfig: hashing %s took %.1f ms", map_dir, us / 1000.0);
+    while (__sync_lock_test_and_set(&g_hash_lock, 1))
+        ;
+    snprintf(g_hash_cache[g_hash_next].dir, sizeof(g_hash_cache[0].dir), "%s", map_dir);
+    memcpy(g_hash_cache[g_hash_next].hex, hex, 41);
+    g_hash_next = (g_hash_next + 1) % HASH_CACHE;
+    __sync_lock_release(&g_hash_lock);
+    return 0;
+}
+
+// The bundled config for map_dir, as Cinema's GetConfigFromBundledConfigs: official songs (folders under CN_OST_DIR)
+// by their folder name, custom maps by "custom_level_<hash>". 0 ok (*root is the entry's config), -1 none.
+static int open_bundled(const char *map_dir, Json *j, const JsonNode **root, char **text)
+{
+    char key[300];
+    size_t ost = strlen(CN_OST_DIR);
+    if (strncmp(map_dir, CN_OST_DIR "/", ost + 1) == 0) {
+        snprintf(key, sizeof(key), "%s", map_dir + ost + 1);
+    } else {
+        char hex[41];
+        if (map_hash(map_dir, hex) != 0)
+            return -1;
+        snprintf(key, sizeof(key), "custom_level_%s", hex);
+    }
+    char needle[340];
+    snprintf(needle, sizeof(needle), "\"levelID\": \"%s\"", key);
+    if (!strstr(cn_bundled_configs, needle)) // the file's own formatting: skip parsing for the many maps without one
+        return -1;
+    size_t len = strlen(cn_bundled_configs);
+    *text = malloc(len + 1);
+    if (!*text)
+        return -1;
+    memcpy(*text, cn_bundled_configs, len + 1);
+    memset(j, 0, sizeof(*j));
+    const JsonNode *list = json_parse(j, *text, len);
+    for (const JsonNode *e = list && list->type == JSON_ARRAY ? list->child : NULL; e; e = e->next) {
+        const char *id = json_get_str(e, "levelID");
+        const JsonNode *config = json_get(e, "config");
+        if (id && strcmp(id, key) == 0 && config && config->type == JSON_OBJECT) {
+            *root = config;
+            return 0;
+        }
+    }
+    LOG("videoconfig: %s: the bundled entry can't be read", key);
+    json_free(j);
+    free(*text);
+    *text = NULL;
+    return -1;
+}
+
+// Reads and parses the config in map_dir, else the bundled one. 0 ok (free with close_config), -1 none, -2 broken
+// (reason in err). *bundled: 1 if the config is the bundled one.
+static int open_config(const char *map_dir, Json *j, const JsonNode **root, char **text, char *err, size_t errcap,
+                       int *bundled)
+{
+    *bundled = 0;
     static const char *names[] = {"cinema-video.json", "theater-video.json"};
     if (err && errcap)
         err[0] = 0;
@@ -92,8 +201,10 @@ static int open_config(const char *map_dir, Json *j, const JsonNode **root, char
         if (fs_read_file(path, 1024 * 1024, text, &len) != 0)
             *text = NULL;
     }
-    if (!*text)
-        return -1;
+    if (!*text) {
+        *bundled = open_bundled(map_dir, j, root, text) == 0;
+        return *bundled ? 0 : -1;
+    }
     len = clean_json(*text, len);
     memset(j, 0, sizeof(*j));
     *root = json_parse(j, *text, len);
@@ -119,7 +230,7 @@ int videoconfig_load(const char *map_dir, VideoConfig *out, char *err, size_t er
     Json j;
     const JsonNode *root;
     char *text;
-    int rc = open_config(map_dir, &j, &root, &text, err, errcap);
+    int rc = open_config(map_dir, &j, &root, &text, err, errcap, &out->bundled);
     if (rc != 0)
         return rc;
     copy_str(out->video_id, sizeof(out->video_id), json_get_str(root, "videoID"));
@@ -177,10 +288,11 @@ void videoconfig_video_path(const char *map_dir, const VideoConfig *cfg, char *o
 
 int videoconfig_environment(const char *map_dir, EnvMod *out, int max)
 {
+    int bundled;
     Json j;
     const JsonNode *root;
     char *text;
-    if (open_config(map_dir, &j, &root, &text, NULL, 0) != 0)
+    if (open_config(map_dir, &j, &root, &text, NULL, 0, &bundled) != 0)
         return 0;
     const JsonNode *env = json_get(root, "environment");
     int n = 0;
@@ -204,10 +316,11 @@ int videoconfig_environment(const char *map_dir, EnvMod *out, int max)
 
 int videoconfig_additional_screens(const char *map_dir, ScreenCopy *out, int max)
 {
+    int bundled;
     Json j;
     const JsonNode *root;
     char *text;
-    if (open_config(map_dir, &j, &root, &text, NULL, 0) != 0)
+    if (open_config(map_dir, &j, &root, &text, NULL, 0, &bundled) != 0)
         return 0;
     const JsonNode *list = json_get(root, "additionalScreens");
     int n = 0;

@@ -7,6 +7,7 @@
 #define CN_DATA_DIR    "/data/beatsaber"
 #define CN_LEVELS_DIR  CN_DATA_DIR "/CustomLevels"
 #define CN_PRIVATE_DIR CN_DATA_DIR "/cinema" // the plugin's own files
+#define CN_OST_DIR     CN_PRIVATE_DIR "/OST" // videos for official songs (step 7)
 
 #define FS_O_RDONLY 0x0000
 #define FS_O_WRONLY 0x0001

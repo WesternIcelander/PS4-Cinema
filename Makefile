@@ -47,6 +47,9 @@ $(BINDIR)/$(TARGET_NAME).prx: $(OBJS) | $(BINDIR)
 	$(TOOLCHAIN)/bin/linux/create-fself -in=$(INTDIR)/$(TARGET_NAME).elf -out=$(INTDIR)/$(TARGET_NAME).oelf \
 	    --lib=$@ --paid 0x3800000000000011
 
+# The bundled configs are pulled in with .incbin, which the dependency files don't see.
+$(INTDIR)/src/bundled.o: bundled/configs.json
+
 $(INTDIR)/%.o: %.c
 	@mkdir -p $(dir $@)
 	clang $(CFLAGS) -o $@ $<

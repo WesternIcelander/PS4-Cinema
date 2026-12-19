@@ -54,6 +54,8 @@ Cinema brings the PC mod Cinema to Beat Saber on PS4 (CUSA12878, patch 2.04): a 
 ## Rules
 
 - **No videos or game files in git** (`.gitignore` has the video extensions).
+- **Licence** (Siggi, 2026-12-19): our source is MIT (`LICENSE`); `bundled/configs.json` is GPL v3 (from Kevga's Cinema,
+  see `bundled/README.md`) and is built into the plugin, so the compiled plugin is distributed under the GPL v3.
 - Python is not installed on this machine. Write helper scripts in Node (or PowerShell).
 - In Git Bash, prefix `docker` commands with `MSYS_NO_PATHCONV=1`, or bind-mount paths get mangled.
 - **The shared bridge:** the IL2CPP bridge, the detour and the Dockerfile live in the shared repo

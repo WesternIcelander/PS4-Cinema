@@ -354,7 +354,7 @@ typedef enum { ACT_NONE, ACT_DOWNLOAD, ACT_CANCEL } Action;
 static struct {
     void *view;            // the StandardLevelDetailView the panel belongs to
     void *panel, *label, *button, *button_text;
-    char folder[256];      // the selected map's folder name (under CustomLevels), "" if no panel
+    char folder[256];      // the selected map for the downloader (folder name or OST path), "" if no panel
     char video_path[800];
     Action action;
     int server_set;        // cinema.ini names a server (read at each selection)
@@ -578,7 +578,7 @@ static void hook_refresh(void *self, const MethodInfo *mi)
         bind_parts(panel);
     }
 
-    // The selected level: a custom level with a config that names a video, or no panel.
+    // The selected level: a custom level or official song with a config (its own or bundled), or no panel.
     void *level = AT(self, DETAIL_LEVEL, void *);
     char dir[512], err[128];
     VideoConfig cfg;
@@ -588,8 +588,10 @@ static void hook_refresh(void *self, const MethodInfo *mi)
         hide();
         return;
     }
+    // The downloader's name for it: the folder name under CustomLevels, else (an official song) the full path.
     const char *slash = strrchr(dir, '/');
-    snprintf(G.folder, sizeof(G.folder), "%s", slash ? slash + 1 : dir);
+    int in_levels = strncmp(dir, CN_LEVELS_DIR "/", strlen(CN_LEVELS_DIR) + 1) == 0;
+    snprintf(G.folder, sizeof(G.folder), "%s", in_levels && slash ? slash + 1 : dir);
     G.last_text[0] = 0;
     if (rc != 0) {
         preview_select(NULL, NULL);
