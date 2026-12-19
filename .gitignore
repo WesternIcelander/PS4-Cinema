@@ -1,0 +1,12 @@
+build/
+bin/
+*.o
+*.elf
+*.oelf
+*.prx
+.mcp.json
+.claude/settings.local.json
+# videos and game data: never in git
+*.mp4
+*.webm
+*.mkv
