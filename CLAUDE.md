@@ -6,8 +6,8 @@ Cinema brings the PC mod Cinema to Beat Saber on PS4 (CUSA12878, patch 2.04): a 
 
 ## Start here
 
-- **`PLAN.md` has no plan yet.** Read the background below, do the recon it lists, then agree a plan with Siggi
-  before building. Write his decisions into `PLAN.md`.
+- **`PLAN.md` has the agreed plan** (Siggi, 2026-12-19): decisions, steps and the console library state. Work
+  through its steps in order and keep its status table current.
 - **The skeleton builds and loads:** `src/main.c` starts the IL2CPP bridge and reports CustomMaps' API version;
   `src/log.c` writes `/data/beatsaber/cinema.log` (read it over FTP). Build: `docker/build.sh SHARED=../Shared`
   → `bin/cinema.prx`. It hasn't been run on the console yet.
@@ -22,11 +22,11 @@ Cinema brings the PC mod Cinema to Beat Saber on PS4 (CUSA12878, patch 2.04): a 
   (github.com/Kevga/BeatSaberCinema), not in `../Analysis`.
 - **Unity's VideoPlayer is in the PS4 game code:** `UnityEngine.Video.VideoPlayer` in
   `../Analysis/CUSA12878-2.04/il2cpp/redux/cs/il2cpp.cs` (line ~368894), with `url`, `source`, `renderMode`,
-  `targetTexture`, `isPrepared`, `Play`. **Unknown:** whether its native side works on PS4 (stripped or not),
+  `targetTexture`, `isPrepared`, `Play`; `eboot.bin` imports `libSceAvPlayer`. **Unknown:** whether it works on PS4,
   which codecs and containers it plays (H.264 MP4 is the likely one), and how it performs in VR next to the game.
   That is the first thing to find out.
-- **Getting videos to the console** is open: the PS4 can't run yt-dlp. Options include a PC-side step (download and
-  convert, then FTP into the map folder) or BeatSaverDownloader's queue. Ask Siggi.
+- **Getting videos to the console:** the plugin downloads them itself from a YTSucks server (see `PLAN.md`).
+  Siggi's server is private (address and token never in git); released users run their own.
 
 ## Where things are
 

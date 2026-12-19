@@ -2,16 +2,133 @@
 
 ## Goal
 
-Maps with a `cinema-video.json` play their video in the game on PS4, in sync with the song, as the PC mod Cinema does.
+Maps with a `cinema-video.json` (or BeatSaberTheater's `theater-video.json`) play their video on a screen in the
+environment on PS4, in sync with the song, as the PC mods Cinema (github.com/Kevga/BeatSaberCinema) and its
+successor BeatSaberTheater (github.com/BeatSaberTheater/BeatSaberTheater) do.
+
+The PS4 can't run yt-dlp, so videos come from a **YTSucks** server (github.com/WesternIcelander/YTSucks): a
+self-hosted service around yt-dlp that returns a finished MP4.
 
 ## Status (2026-12-19)
 
 | Part | Status |
 |---|---|
 | Repository | ✅ Submodules (bridge, CustomMaps), CLAUDE.md, PS4 lock hook, plugin skeleton that builds |
-| Recon | ⬜ Does Unity's VideoPlayer work on the PS4 (codecs, performance in VR)? How do videos reach the console? |
-| Plan | ⬜ To agree with Siggi |
+| Recon | 🔶 Desk recon done (below). Configs and the 7 videos without an ID copied to the console. Next: does VideoPlayer play on PS4? |
+| Plan | ✅ Agreed with Siggi 2026-12-19 (decisions below) |
+
+## What we know
+
+### The PC mods (read 2026-12-19)
+
+- **Config lookup** (Cinema): `cinema-video.json` in the map folder, then legacy `video.json` (MVP), then playlist
+  `customData.cinema`, then configs bundled with the mod. Theater reads `cinema-video.json` if present, else
+  `theater-video.json`; same format.
+- **Config fields** (`VideoConfig.cs`): `videoID`, `videoUrl`, `title`, `author`, `videoFile` (file in the map
+  folder; `.mp4` added if missing), `duration` (s, display only), `offset` (ms), `playbackSpeed` (multiplier),
+  `loop`, `endVideoAt` (s, fade over the last second), `configByMapper`, `bundledConfig`, `transparency`,
+  `screenPosition`, `screenRotation`, `screenHeight`, `screenCurvature`, `curveYAxis`, `screenSubsurfaces`, `bloom`,
+  `disableDefaultModifications`, `environmentName`, `forceEnvironmentModifications`, `allowCustomPlatform`,
+  `mergePropGroups`, `colorBlending`, `colorCorrection` {brightness, contrast, saturation, hue, exposure, gamma},
+  `vignette` {type, radius, softness}, `environment[]` (object modifications: name, parentName, cloneFrom, active,
+  position, rotation, scale), `additionalScreens[]`, `userSettings`. Unknown fields must be ignored (README examples
+  have `formatVersion`, `disableBigMirrorOverride`).
+- **Sync:** the clock is the game's `AudioTimeSyncController` audio time. Video time =
+  `songTime * playbackSpeed + offset / 1000` (negative offset: the video starts later). Cinema adds a fixed
+  0.0667 s in gameplay because the video lags. Video speed = song speed modifier × `playbackSpeed`. Pause/resume
+  follow the game's pause. Drift: hard seek when the error exceeds 0.3 s (or the song time jumps by more than
+  0.3 s), not within 0.5 s of the video's end; no rate nudging.
+- **Placement:** default screen (solo) at (0, 12.4, 67.8), rotation (-7, 0, 0), height 25, width = height × aspect.
+  Per-environment defaults in `Placement.cs` (e.g. Linkin Park (0, 6.2, 52.7) height 16; Weave (0, 1.5, 21)
+  height 4.3; BTS (0, 12.4, 80) height 25; and nine more). Menu preview: (0, 4, 16), height 8. Config fields
+  override these. Curvature is automatic unless the config sets it.
+- **yt-dlp:** H.264 (`avc1`) video + AAC audio, capped at 1080/720/480 by a user setting.
+
+### YTSucks (read 2026-12-19)
+
+- FastAPI server in Docker. Auth: `Authorization: Bearer <token>` (or `?token=`).
+- `GET /download?vid=<YouTube ID>&quality=<360|720|1080|…>` blocks until the MP4 is ready and returns its bytes.
+  For progress: `POST /api/jobs` / `GET /api/video?vid=…&download=true&stream=true` (NDJSON), then
+  `GET /api/jobs/{id}/file`. Also `/api/info` (metadata) and `/api/search` (YouTube search).
+- Output: one MP4 with video and audio, stream-copied (never re-encoded). H.264 + AAC up to 1080p; above 1080p
+  YouTube has no H.264, so it falls back to VP9. **We always ask for 720**, which gives H.264, the format the
+  PS4's decoder is most likely to take.
+- Files are cached on the server for 24 h (`RETENTION_HOURS`). No license file in the repo (we only call its API).
+- **Server address and token are configuration, never defaults in code or git.** Siggi's own server is for his
+  and our testing only, not for other users: its address lives in local, untracked config, the token in
+  `token.txt` (excluded in `.git/info/exclude`). Released builds ship with no server set.
+
+### The PS4 game
+
+- `UnityEngine.Video.VideoPlayer` is in the IL2CPP code (TypeDefIndex 17863) with the full API: `url`, `source`,
+  `renderMode`, `targetTexture`, `prepareCompleted`, `time`, `playbackSpeed`, `audioOutputMode`,
+  `sendFrameReadyEvents`, … (RVAs 0x031E9690–0x031EBD70).
+- `eboot.bin` imports **`libSceAvPlayer`**, the PS4's media player library, which Unity's PS4 video backend uses.
+  So the native side is likely present, not stripped. Still to prove on the console.
+- **Fallback** if VideoPlayer doesn't work: call `sceAvPlayer` from the plugin ourselves and upload its frames
+  (NV12) into a texture with a small YUV→RGB step. Much more work; only if needed.
+
+## Decisions (Siggi, 2026-12-19)
+
+1. **The PS4 makes the requests itself.** The plugin downloads videos from YTSucks on the console; no PC step.
+2. **Quality: 720p.** Downloads always request `quality=720`; there is no option to download 1080p. A video that is
+   already in the map folder plays up to 1080p. **Above 1080p is blocked** (not played; logged and shown as
+   unsupported), with no setting to allow it: whoever wants it can change the code and build it themselves.
+3. **Maps without a `videoID`** can't be fetched from YTSucks with an ID, so their videos are copied to the console
+   by hand. Done 2026-12-19, see "Console library" below.
+4. **v1 scope:** steps 1–5; the extras (step 6) later.
+5. **It will be released.** Siggi's YTSucks server is private: other users run their own. No server address or
+   token in code, git or release builds; the README explains how to set up YTSucks and configure the plugin.
+
+## Console library (2026-12-19)
+
+- The console's `/data/beatsaber/CustomLevels/` had the maps but none of the Cinema configs or videos. Copied all
+  169 `cinema-video.json` from the PC library (every one of those map folders exists on the console).
+- 10 configs have no `videoID`. Copied the 7 whose video is in the PC library (all H.264 + AAC MP4; six 1920×1080,
+  one 1280×720; some have extra subtitle/`gpmd`/text tracks, which the player must ignore):
+  `39383`, `39a98`, `39c6c`, `3a272`, `3a7ac`, `3af78` (Hazbin Hotel songs: no `videoUrl` either) and `3da61`
+  (has a `videoUrl`). The other two, `41a10` and `41bc6`, have only a YouTube `videoUrl` and no file: the
+  downloader must take `videoUrl` too (YTSucks' `url=` parameter), not only `videoID`.
+- The other 62 videos in the PC library were not copied: they have a `videoID`, so the plugin fetches them.
+- Configs are not always strict JSON: `1656c (MONTERO …)` has a trailing comma (accepted by Newtonsoft on PC). The
+  parser must tolerate trailing commas, a BOM and CRLF line endings.
+
+## Architecture
+
+1. **`cinema.prx`** (this repo) on the console:
+   - Finds the config for the selected custom level (through CustomMaps' API): `cinema-video.json`, else
+     `theater-video.json`. Reads it with CustomMaps' `json.c`, tolerant as above; unknown fields ignored.
+   - Plays `videoFile` from the map folder with Unity's `VideoPlayer` into a `RenderTexture` on a quad in the
+     environment; video audio muted (`audioOutputMode = None`). Refuses videos taller than 1080 or wider than
+     1920 (checked from `width`/`height` once prepared, or from the MP4 header before that).
+   - Syncs to `AudioTimeSyncController` as Cinema does; follows pause, resume, restart, fail, practice speed.
+   - Stays harmless without CustomMaps, without a config or without the video file.
+2. **Downloader** (in `cinema.prx`): calls the user's YTSucks server over HTTP(S) (`libSceHttp`/`libSceSsl`) with
+   `Authorization: Bearer <token>`: `vid=<videoID>` or `url=<videoUrl>`, always `quality=720`. Starts a job
+   (`POST /api/jobs`), polls `GET /api/jobs/{id}` for progress, then streams `GET /api/jobs/{id}/file` into
+   `<map folder>/<videoFile>.part` and renames it when complete. One download at a time, in a background thread.
+   - Settings in `/data/beatsaber/cinema.ini`: `server = ` and `token = ` (both empty by default: no download button
+     until set), plus playback settings. For our tests the ini on the console holds Siggi's server and the token
+     from `token.txt`; that file is never committed.
+   - Later, maybe: fetch the video automatically when BeatSaverDownloader downloads a map with a config.
 
 ## Steps
 
-To be written after the recon, with Siggi.
+1. **Recon on the console.** Load the skeleton. Create a `VideoPlayer` from the plugin (`url` = one of the copied
+   videos, RenderTexture target) and check `prepareCompleted`, `width`/`height`, `frameRate`, frames arriving;
+   then show it on a quad in the menu. Check frame time in VR with a 720p and a 1080p video. Outcome decides
+   VideoPlayer vs. the `sceAvPlayer` fallback. Also check that HTTPS requests work from the plugin (one
+   `GET /healthz` to the YTSucks server).
+2. **Downloader:** `cinema.ini`, YTSucks client (job, progress, file), `.part` + rename, errors (404 unavailable,
+   403 sign-in/age, network) logged and kept for the menu. Test with Siggi's server.
+3. **Gameplay playback:** config parsing (both file names), a flat screen at the default solo placement, sync
+   (offset, speed, 0.3 s resync, pause/resume/restart/fail), fade at the end / `endVideoAt`, `loop`, the 1080p limit.
+4. **Placement:** per-environment defaults from `Placement.cs`, config `screenPosition`/`Rotation`/`Height`,
+   curvature (curved mesh), `bloom`, `transparency`.
+5. **Menu:** video preview on the level-select screen (with song preview); in the level details "video available /
+   missing / downloading n% / error" and a Download button; a settings page through `custommaps_add_menu_button`
+   (enable, offset tweak; server and token shown as set or not).
+6. **Later (after v1):** `colorCorrection`, `vignette`, `environment[]` modifications and default environment tweaks
+   (hiding objects that block the screen), `additionalScreens`, `environmentName`, bundled configs for maps without
+   one, multiplayer, auto-download with BeatSaverDownloader.
+7. **Release:** README with YTSucks setup (Docker, token) and `cinema.ini`.
