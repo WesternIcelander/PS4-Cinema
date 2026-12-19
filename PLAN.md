@@ -17,7 +17,8 @@ self-hosted service around yt-dlp that returns a finished MP4.
 | Recon (step 1) | ✅ 2026-12-19: VideoPlayer plays MP4 files on PS4, 90 fps in VR with 1080p; the screen shader is solved (below) |
 | Downloader (step 2) | ✅ 2026-12-19: downloads from YTSucks on the console, resume, errors (below) |
 | Gameplay playback (step 3) | ✅ 2026-12-19: video in sync in levels, 90 fps in VR (below) |
-| Placement and environment (step 4) | 🟡 Placement, curvature, environment changes and `environmentName` work on the console (below); checked in VR with Siggi; transparency, bloom and colour blending not possible (below) |
+| Placement and environment (step 4) | ✅ 2026-12-19: placement, curvature, environment changes and `environmentName` on the console, checked in VR with Siggi; transparency, bloom and colour blending not possible (below) |
+| Menu (step 5) | ⬜ Next |
 | Plan | ✅ Agreed with Siggi 2026-12-19 (decisions below) |
 
 ## What we know
