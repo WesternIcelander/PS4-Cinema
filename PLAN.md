@@ -16,7 +16,8 @@ self-hosted service around yt-dlp that returns a finished MP4.
 | Repository | ✅ Submodules (bridge, CustomMaps), CLAUDE.md, PS4 lock hook, plugin skeleton that builds |
 | Recon (step 1) | ✅ 2026-12-19: VideoPlayer plays MP4 files on PS4, 90 fps in VR with 1080p; the screen shader is solved (below) |
 | Downloader (step 2) | ✅ 2026-12-19: downloads from YTSucks on the console, resume, errors (below) |
-| Gameplay playback (step 3) | ⬜ Next |
+| Gameplay playback (step 3) | ✅ 2026-12-19 in FPFC: video in sync in levels (below); VR performance run with Siggi still to do |
+| Placement (step 4) | ⬜ Next |
 | Plan | ✅ Agreed with Siggi 2026-12-19 (decisions below) |
 
 ## What we know
@@ -136,6 +137,26 @@ self-hosted service around yt-dlp that returns a finished MP4.
 - For development: folder names written to `/data/beatsaber/cinema/download-request` (one per line) are queued.
   The step 1 test runs only if `/data/beatsaber/cinema/recon` exists.
 
+### Gameplay playback (step 3, 2026-12-19)
+
+- `src/player.c`: `GameplayCoreInstaller.InstallBindings` (pre) finds the level's folder with CustomMaps'
+  `custommaps_level_folder` (API 3; older CustomMaps: the folder of `FileSystemBeatmapLevelData._audioClipPath`)
+  and checks for a config and its video file. `AudioTimeSyncController.Start` builds the screen and prepares the
+  video while the level loads (0.2–0.45 s); `OnDestroy` removes it. Each frame (once per `Time.frameCount`) the
+  video follows `_songTime`/`_state`/`_timeScale`. `src/screen.c`: quad, `UI/Default` + `_ColorMask` 14, VideoPlayer
+  into a RenderTexture of the video's size, the 1080p limit, brightness through the material colour.
+- **Sync:** video time = song time × `playbackSpeed` + `offset`/1000 + 0.0667 s (Cinema's lag compensation); black
+  before the video's start; seek when |drift| > 0.3 s. **The VideoPlayer clock runs about 1 ms/s slower than the
+  song** (+23 ms after 23 s), which Cinema's 0.3 s threshold would let grow to ~0.25 s over a song. So past 50 ms
+  of drift the video plays ±2 % faster/slower until it's back under 10 ms: drift then stays under 40 ms, no seeks.
+- **Tested on the console in FPFC:** Butterfly (offset −2440 ms: video starts at song 2.38 s; drift 5–40 ms over
+  140 s, also with Super Fast Song ×1.5), ABCD (offset +120 ms: starts at once; 0.2 s ahead after the first seek,
+  corrected in ~6 s), pause/resume, restart (screen rebuilt), quit, level failed. Fade at the end, `endVideoAt` and
+  `loop` are in the code but untested.
+- **To do with Siggi:** a VR performance run in a level (frame times with the video playing).
+- For tests: `/data/beatsaber/Playlists/cinema-test.bplist` on the console lists the six maps with videos; with
+  FPFC the Solo → All Songs search reaches them (`click` the on-screen keyboard's letters).
+
 ## Architecture
 
 1. **`cinema.prx`** (this repo) on the console:
@@ -159,7 +180,7 @@ self-hosted service around yt-dlp that returns a finished MP4.
 
 1. ✅ **Recon on the console** (results above).
 2. ✅ **Downloader** (2026-12-19, results above).
-3. **Gameplay playback:** config parsing (both file names), a flat screen at the default solo placement, sync
+3. ✅ **Gameplay playback** (2026-12-19, results above; VR performance run to do): config parsing (both file names), a flat screen at the default solo placement, sync
    (offset, speed, 0.3 s resync, pause/resume/restart/fail), fade at the end / `endVideoAt`, `loop`, the 1080p limit.
 4. **Placement:** per-environment defaults from `Placement.cs`, config `screenPosition`/`Rotation`/`Height`,
    curvature (curved mesh), `bloom`, `transparency`.
