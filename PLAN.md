@@ -234,8 +234,9 @@ self-hosted service around yt-dlp that returns a finished MP4.
    (Siggi, 2026-12-19); `environmentName`: a map's config environment is loaded only if the video plays; without the
    video (mod disabled, no video downloaded) the level plays in the map's own environment (Siggi, 2026-12-19).
 5. **Menu:** video preview on the level-select screen (with song preview); in the level details "video available /
-   missing / downloading n% / error" and a Download button; a settings page through `custommaps_add_menu_button`
+   missing / downloading n% / error" and a Download button above Practice and Play, as on PC (videos download only
+   when the player presses it; Siggi, 2026-12-19); a settings page through `custommaps_add_menu_button`
    (enable, offset tweak; server and token shown as set or not).
 6. **Later:** `colorCorrection`, `vignette`, `additionalScreens`, bundled configs for maps
-   without one, multiplayer, auto-download with BeatSaverDownloader.
+   without one, multiplayer. No automatic downloads (Siggi, 2026-12-19): only the Download button (step 5).
 7. **Release (first version):** README with YTSucks setup (Docker, token) and `cinema.ini`.
