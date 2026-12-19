@@ -96,7 +96,8 @@ self-hosted service around yt-dlp that returns a finished MP4.
    unsupported), with no setting to allow it: whoever wants it can change the code and build it themselves.
 3. **Maps without a `videoID`** can't be fetched from YTSucks with an ID, so their videos are copied to the console
    by hand. Done 2026-12-19, see "Console library" below.
-4. **v1 scope:** steps 1–5; the extras (step 6) later.
+4. **First version:** after the "Later" step (step 6), i.e. steps 1–6, then the release (Siggi changed this on
+   2026-12-19; first it was steps 1–5). Environment changes belong to step 4.
 5. **It will be released.** Siggi's YTSucks server is private: other users run their own. No server address or
    token in code, git or release builds; the README explains how to set up YTSucks and configure the plugin.
 6. **Plain HTTP is allowed** for the YTSucks server (Siggi, 2026-12-19): some users run it on their LAN, where
@@ -188,12 +189,13 @@ self-hosted service around yt-dlp that returns a finished MP4.
 2. ✅ **Downloader** (2026-12-19, results above).
 3. ✅ **Gameplay playback** (2026-12-19, results above): config parsing (both file names), a flat screen at the default solo placement, sync
    (offset, speed, 0.3 s resync, pause/resume/restart/fail), fade at the end / `endVideoAt`, `loop`, the 1080p limit.
-4. **Placement:** per-environment defaults from `Placement.cs`, config `screenPosition`/`Rotation`/`Height`,
-   curvature (curved mesh), `bloom`, `transparency`.
+4. **Placement and environment:** per-environment defaults from `Placement.cs`, config `screenPosition`/`Rotation`/
+   `Height`, curvature (curved mesh), `bloom`, `transparency`; environment changes as Cinema makes them: its default
+   moves and hides per environment (`EnvironmentController.cs`) and the config's `environment[]` modifications
+   (Siggi, 2026-12-19).
 5. **Menu:** video preview on the level-select screen (with song preview); in the level details "video available /
    missing / downloading n% / error" and a Download button; a settings page through `custommaps_add_menu_button`
    (enable, offset tweak; server and token shown as set or not).
-6. **Later (after v1):** `colorCorrection`, `vignette`, `environment[]` modifications and default environment tweaks
-   (hiding objects that block the screen), `additionalScreens`, `environmentName`, bundled configs for maps without
-   one, multiplayer, auto-download with BeatSaverDownloader.
-7. **Release:** README with YTSucks setup (Docker, token) and `cinema.ini`.
+6. **Later:** `colorCorrection`, `vignette`, `additionalScreens`, `environmentName`, bundled configs for maps
+   without one, multiplayer, auto-download with BeatSaverDownloader.
+7. **Release (first version):** README with YTSucks setup (Docker, token) and `cinema.ini`.
