@@ -8,7 +8,8 @@ Cinema brings the PC mod Cinema to Beat Saber on PS4 (CUSA12878, patch 2.04): a 
 
 - **`PLAN.md` has the agreed plan** (Siggi, 2026-12-19): decisions, steps and the console library state. Work
   through its steps in order and keep its status table current.
-- **Code:** `src/main.c` starts the IL2CPP bridge, hooks `Zenject.MonoKernel.Update` (per-frame tick) and runs the
+- **Code:** `src/main.c` starts the IL2CPP bridge and the downloader (`src/download.c`, step 2), hooks
+  `Zenject.MonoKernel.Update` (per-frame tick) and, only if `/data/beatsaber/cinema/recon` exists, runs the
   step 1 test (`src/recon.c`, plays two test videos in the main menu; replaced in step 3);
   `src/log.c` writes `/data/beatsaber/cinema.log` (read it over FTP). Build: `docker/build.sh SHARED=../Shared`
   → `bin/cinema.prx`.
@@ -26,6 +27,8 @@ Cinema brings the PC mod Cinema to Beat Saber on PS4 (CUSA12878, patch 2.04): a 
   `PLAN.md` ("Console tests"); the test code is `src/recon.c`.
 - **Getting videos to the console:** the plugin downloads them itself from a YTSucks server (see `PLAN.md`).
   Siggi's server is private (address and token never in git); released users run their own.
+  On the console it's set in `/data/beatsaber/cinema.ini`. To test downloads without a menu, write map folder names
+  to `/data/beatsaber/cinema/download-request`.
 
 ## Where things are
 

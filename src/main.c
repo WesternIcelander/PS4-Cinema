@@ -11,6 +11,8 @@
 #include "bridge/hook.h"
 #include "bridge/il2cpp_bridge.h"
 #include "custommaps.h"
+#include "download.h"
+#include "fsutil.h"
 #include "log.h"
 #include "recon.h"
 
@@ -32,13 +34,15 @@ typedef void (*method0_fn)(void *self, const MethodInfo *mi);
 static method0_fn orig_tick;
 static custommaps_menu_flow_coordinator_fn g_menu_fc;
 static uint64_t g_start_us;
+static int g_recon; // the step 1 test runs only if /data/beatsaber/cinema/recon exists
 
 static void hook_tick(void *self, const MethodInfo *mi)
 {
     orig_tick(self, mi);
     // The main menu is up once CustomMaps has its flow coordinator; without CustomMaps, a minute after start.
     int menu_ready = g_menu_fc ? g_menu_fc() != NULL : sceKernelGetProcessTime() - g_start_us > 60u * 1000000u;
-    recon_tick(menu_ready);
+    if (g_recon)
+        recon_tick(menu_ready);
 }
 
 // Runs on the game's main thread right after il2cpp_init returns, before any managed code.
@@ -52,6 +56,8 @@ static void on_runtime_ready(void)
 static void *attr_entry main_thread(void *arg)
 {
     g_start_us = sceKernelGetProcessTime();
+    g_recon = fs_file_size(CN_PRIVATE_DIR "/recon") >= 0;
+    download_start();
     if (!bridge_start(120 * 1000, on_runtime_ready))
         LOG("IL2CPP bridge unavailable: staying idle");
     else if (!bridge_wait_ready(120 * 1000))

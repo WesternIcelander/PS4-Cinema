@@ -15,7 +15,8 @@ self-hosted service around yt-dlp that returns a finished MP4.
 |---|---|
 | Repository | ✅ Submodules (bridge, CustomMaps), CLAUDE.md, PS4 lock hook, plugin skeleton that builds |
 | Recon (step 1) | ✅ 2026-12-19: VideoPlayer plays MP4 files on PS4, 90 fps in VR with 1080p; the screen shader is solved (below) |
-| Downloader (step 2) | ⬜ Next |
+| Downloader (step 2) | ✅ 2026-12-19: downloads from YTSucks on the console, resume, errors (below) |
+| Gameplay playback (step 3) | ⬜ Next |
 | Plan | ✅ Agreed with Siggi 2026-12-19 (decisions below) |
 
 ## What we know
@@ -111,6 +112,26 @@ self-hosted service around yt-dlp that returns a finished MP4.
 - Configs are not always strict JSON: `1656c (MONTERO …)` has a trailing comma (accepted by Newtonsoft on PC). The
   parser must tolerate trailing commas, a BOM and CRLF line endings.
 
+### Downloader (step 2, 2026-12-19)
+
+- `src/download.c` (thread, queue, status per map folder for the menu), `src/https.c` (generic GET/POST with
+  headers; setup and root certificates from BeatSaverDownloader), `src/settings.c` (`cinema.ini`: `server`,
+  `token`; created empty if missing, read again before each download), `src/videoconfig.c` (config reader).
+- **Tested on the console with Siggi's server:** by `videoID` (Butterfly, 24.7 MB in 37 s: about 0.65 MB/s), by
+  `videoUrl` (Drip), video already there (ABCD: skipped), resume of a 2 MB `.part` with a UTF-8 (Japanese) file
+  name (20fd6: same MD5 as the server's file), MONTERO's config with a trailing comma, no server set, and an
+  unavailable video (error_type `unavailable` → "The video is unavailable or private").
+- **YTSucks API as used:** `POST /api/jobs` `{"vid"|"url": …, "quality": "720"}` → job `id`; poll
+  `GET /api/jobs/{id}` each second (`status` queued/downloading/processing/done/error, `progress` 0–100,
+  `error_type`, `file_url`); `GET file_url` with `Range` (206) to resume. Missing job: 404 `{"detail": …}`.
+  From Siggi's LAN a wrong token was still accepted (probably an `allow` rule in the server's access.txt), so the
+  401/403 message is untested.
+- **CustomMaps' `json.c` rejects trailing commas:** `videoconfig.c` strips trailing commas and comments first.
+- **File name without `videoFile`:** the title, else the video ID, else `video` (+ `.mp4`; Windows-forbidden
+  characters → `_`). Not checked against what Cinema does on PC.
+- For development: folder names written to `/data/beatsaber/cinema/download-request` (one per line) are queued.
+  The step 1 test runs only if `/data/beatsaber/cinema/recon` exists.
+
 ## Architecture
 
 1. **`cinema.prx`** (this repo) on the console:
@@ -133,8 +154,7 @@ self-hosted service around yt-dlp that returns a finished MP4.
 ## Steps
 
 1. ✅ **Recon on the console** (results above).
-2. **Downloader:** `cinema.ini`, YTSucks client (job, progress, file), `.part` + rename, errors (404 unavailable,
-   403 sign-in/age, network) logged and kept for the menu. Test with Siggi's server.
+2. ✅ **Downloader** (2026-12-19, results below).
 3. **Gameplay playback:** config parsing (both file names), a flat screen at the default solo placement, sync
    (offset, speed, 0.3 s resync, pause/resume/restart/fail), fade at the end / `endVideoAt`, `loop`, the 1080p limit.
 4. **Placement:** per-environment defaults from `Placement.cs`, config `screenPosition`/`Rotation`/`Height`,

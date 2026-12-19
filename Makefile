@@ -29,7 +29,7 @@ CFLAGS := --target=x86_64-pc-freebsd12-elf -fPIC -funwind-tables -c -O2 -Wall -W
           -fcolor-diagnostics -MMD -MP \
           -isysroot $(TOOLCHAIN) -isystem $(TOOLCHAIN)/include -I$(GH_SDK)/include -Isrc -I$(SHARED) \
           -Iexternal/CustomMaps/src -DCN_DEBUG=$(DEBUG) -DCN_VERSION=$(VERSION) -DCN_GIT_REV=\"$(GIT_REV)\"
-LIBS    := -lSceLibcInternal -lGoldHEN_Hook -lkernel
+LIBS    := -lSceLibcInternal -lGoldHEN_Hook -lkernel -lSceNet -lSceSsl -lSceHttp
 LDFLAGS := -m elf_x86_64 -pie --script $(TOOLCHAIN)/link.x -e _init --eh-frame-hdr \
            -L$(TOOLCHAIN)/lib -L$(GH_SDK) $(LIBS)
 
