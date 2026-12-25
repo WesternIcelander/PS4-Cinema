@@ -21,6 +21,7 @@ self-hosted service around yt-dlp that returns a finished MP4.
 | Menu (step 5) | ✅ 2026-12-19: level detail panel (Download/Cancel/Retry), video preview and settings dialog, tested in FPFC and checked on screenshots; the offset tweak moved after the release (below) |
 | Additional screens (step 6) | ✅ 2026-12-19: `additionalScreens` as on PC, tested in FPFC with Drip and Toothless (below) |
 | Bundled configs (step 7) | ✅ 2026-12-19: Cinema's 136 bundled configs (custom maps by hash, official songs by name), tested in FPFC (below) |
+| Colour correction (step 8) | ⏭️ Skipped (Siggi, 2026-12-25): no game shader can do it (below) |
 | Plan | ✅ Agreed with Siggi 2026-12-19 (decisions below) |
 
 ## What we know
@@ -292,6 +293,17 @@ self-hosted service around yt-dlp that returns a finished MP4.
   config's screen (40 m away, 15 m high) from video 35 s, in sync (drift -0.01 s). The bundled `colorCorrection`
   and `vignette` values wait for steps 8 and 9.
 
+### Colour correction (step 8, skipped 2026-12-25)
+
+- Cinema does `colorCorrection` (brightness, contrast, saturation, hue, exposure, gamma) in its own screen shader
+  (shipped compiled in `bscinema.bundle`; no source in Cinema or BeatSaberTheater). The PS4 plugin can only use the
+  game's shaders: all 65 loaded ones (menu and a level, listed 2026-12-19 with `Resources.FindObjectsOfTypeAll` and
+  `Shader.GetPropertyName`) have nothing for saturation, contrast, hue or gamma. `UI/Default`'s tint could do
+  exposure and brightness; `Custom/OverlayQuad` (a colour and blend factors) might do contrast by blending over the
+  screen (untested).
+- Usage: 34 configs have `colorCorrection` (18 bundled, 16 in Siggi's library), mostly saturation (28), gamma (22)
+  and exposure (24), usually small tweaks (1.05-1.2). Siggi chose to skip the step rather than do exposure alone.
+
 ## Steps
 
 1. ✅ **Recon on the console** (results above).
@@ -313,9 +325,10 @@ Steps 6–9 were one "Later" step until Siggi split them and set this order (202
 
 6. ✅ **`additionalScreens`** (2026-12-19, results above): the extra screens a config places around the environment.
 7. ✅ **Bundled configs** for maps without one (2026-12-19, results above).
-8. **`colorCorrection`.**
+8. ⏭️ **`colorCorrection`**: skipped (Siggi, 2026-12-25; results above).
 9. **`vignette`.**
 10. **Release (first version):** README with YTSucks setup (Docker, token) and `cinema.ini`.
 11. **After the first release** (Siggi, 2026-12-19: "later later"): multiplayer, as Cinema on PC (multiplayer
    placement (0, 5, 67), height 17, no environment changes). Needs CustomMaps to allow custom levels in multiplayer
-   first (it keeps them off). The per-map offset tweak (Siggi, 2026-12-19: "leave it out for now").
+   first (it keeps them off). A PS4-BeatTogether session now works on the BeatTogether mod (multiplayer servers;
+   2026-12-25). The per-map offset tweak (Siggi, 2026-12-19: "leave it out for now").
