@@ -25,6 +25,8 @@ typedef struct VideoConfig {
     int curve_y_axis;               // curveYAxis
     int transparency;               // transparency: 1, 0, or -1 if not set (0: an opaque black body behind the screen)
     float bloom;                    // bloom, < 0 if not set
+    int vignette;                   // vignette (step 9): 0 none, VIGNETTE_RECTANGULAR or VIGNETTE_ELLIPTICAL
+    float vignette_radius, vignette_softness; // its radius (default 1) and softness (default 0.005), 0..1
     // Environment (step 4).
     int disable_default_modifications;   // disableDefaultModifications: skip Cinema's per-environment changes
     int force_environment_modifications; // forceEnvironmentModifications: change the environment without a video

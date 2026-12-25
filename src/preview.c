@@ -86,6 +86,10 @@ void preview_select(const char *video_path, const VideoConfig *cfg)
     snprintf(V.path, sizeof(V.path), "%s", video_path);
     V.cfg = *cfg;
     V.screen = screen_create(V.path, &k_menu_placement);
+    if (V.screen && cfg) {
+        ScreenVignette vignette = {cfg->vignette, cfg->vignette_radius, cfg->vignette_softness, cfg->transparency == 0};
+        screen_set_vignette(V.screen, &vignette);
+    }
     if (!V.screen) {
         V.path[0] = 0;
         return;

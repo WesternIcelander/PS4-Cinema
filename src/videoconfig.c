@@ -254,6 +254,17 @@ int videoconfig_load(const char *map_dir, VideoConfig *out, char *err, size_t er
     const JsonNode *t = json_get(root, "transparency");
     out->transparency = t && t->type == JSON_BOOL ? (t->num != 0) : -1;
     out->bloom = (float)get_num(root, "bloom", -1);
+    const JsonNode *vig = json_get(root, "vignette");
+    if (vig && vig->type == JSON_OBJECT) {
+        const char *type = json_get_str(vig, "type");
+        // As Cinema: "oval", "elliptical" or "ellipse", else rectangular.
+        out->vignette = type && (!strcmp(type, "oval") || !strcmp(type, "elliptical") || !strcmp(type, "ellipse"))
+                            ? VIGNETTE_ELLIPTICAL
+                            : VIGNETTE_RECTANGULAR;
+        double r = get_num(vig, "radius", 1.0), s = get_num(vig, "softness", 0.005);
+        out->vignette_radius = (float)(r < 0 ? 0 : r > 1 ? 1 : r);
+        out->vignette_softness = (float)(s < 0 ? 0 : s > 1 ? 1 : s);
+    }
     out->disable_default_modifications = get_num(root, "disableDefaultModifications", 0) != 0;
     out->force_environment_modifications = get_num(root, "forceEnvironmentModifications", 0) != 0;
     out->merge_prop_groups = get_num(root, "mergePropGroups", 0) != 0;

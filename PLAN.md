@@ -22,6 +22,7 @@ self-hosted service around yt-dlp that returns a finished MP4.
 | Additional screens (step 6) | ✅ 2026-12-19: `additionalScreens` as on PC, tested in FPFC with Drip and Toothless (below) |
 | Bundled configs (step 7) | ✅ 2026-12-19: Cinema's 136 bundled configs (custom maps by hash, official songs by name), tested in FPFC (below) |
 | Colour correction (step 8) | ⏭️ Skipped (Siggi, 2026-12-25): no game shader can do it (below) |
+| Vignette (step 9) | ✅ 2026-12-25: `vignette` with vertex colours on a grid mesh, tested in FPFC (below) |
 | Plan | ✅ Agreed with Siggi 2026-12-19 (decisions below) |
 
 ## What we know
@@ -304,6 +305,22 @@ self-hosted service around yt-dlp that returns a finished MP4.
 - Usage: 34 configs have `colorCorrection` (18 bundled, 16 in Siggi's library), mostly saturation (28), gamma (22)
   and exposure (24), usually small tweaks (1.05-1.2). Siggi chose to skip the step rather than do exposure alone.
 
+### Vignette (step 9, 2026-12-25)
+
+- No game shader has Cinema's vignette, but `UI/Default` multiplies the video by the mesh's vertex colours and blends
+  with their alpha (writing RGB only, so bloom stays off). With a `vignette` in the config the screen surface becomes
+  a grid (at least 64 x 36, plus lines at the vignette's edges; `build_mesh` in `src/screen.c`) whose vertices carry
+  it: alpha (see-through edges), or black edges when the config has `transparency: false` (where Cinema shows its
+  black body). Copies (step 6) share the mesh; the menu preview gets it too. Without a vignette the surface is as
+  before (Cinema's default 0.005 softness, its edge antialiasing, is left out).
+- The curve: Cinema computes it in its compiled shader, so it follows the README: rectangular: `radius` the edge's
+  distance from the centre (1: the screen edge), `softness` the fade inside it; elliptical (also "oval", "ellipse"):
+  a rounded rectangle, radius 1 square corners to 0 a full ellipse. The fade is a smoothstep, interpolated linearly
+  between grid lines.
+- Library: 18 configs have one (4 with their video on the console). Tested in FPFC: MONTERO (elliptical 0.5) shows
+  a rounded screen fading to see-through in the preview; TAKE (rectangular 0.95, transparency false) dark edges in
+  the preview and in the level (69 x 41 grid, drift +0.03 s, frame time as before).
+
 ## Steps
 
 1. ✅ **Recon on the console** (results above).
@@ -326,7 +343,7 @@ Steps 6–9 were one "Later" step until Siggi split them and set this order (202
 6. ✅ **`additionalScreens`** (2026-12-19, results above): the extra screens a config places around the environment.
 7. ✅ **Bundled configs** for maps without one (2026-12-19, results above).
 8. ⏭️ **`colorCorrection`**: skipped (Siggi, 2026-12-25; results above).
-9. **`vignette`.**
+9. ✅ **`vignette`** (2026-12-25, results above).
 10. **Release (first version):** README with YTSucks setup (Docker, token) and `cinema.ini`.
 11. **After the first release** (Siggi, 2026-12-19: "later later"): multiplayer, as Cinema on PC (multiplayer
    placement (0, 5, 67), height 17, no environment changes). Needs CustomMaps to allow custom levels in multiplayer

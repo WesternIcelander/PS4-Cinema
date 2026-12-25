@@ -247,6 +247,9 @@ static void hook_atsc_start(void *self, const MethodInfo *mi)
         P.screen = screen_create(g_next.video_path, &placement);
         if (!P.screen)
             return;
+        ScreenVignette vignette = {g_next.cfg.vignette, g_next.cfg.vignette_radius, g_next.cfg.vignette_softness,
+                                   g_next.cfg.transparency == 0};
+        screen_set_vignette(P.screen, &vignette);
         if (g_next.cfg.additional_screen_count > 0) {
             ScreenCopy copies[SCREEN_MAX_COPIES];
             int n = videoconfig_additional_screens(g_next.folder, copies, SCREEN_MAX_COPIES);

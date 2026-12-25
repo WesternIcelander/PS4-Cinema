@@ -51,6 +51,7 @@
 #define RVA_MESH_SET_VERTICES   0x02E27C60
 #define RVA_MESH_SET_UV         0x02E27EA0
 #define RVA_MESH_SET_TRIANGLES  0x02E31750
+#define RVA_MESH_SET_COLORS     0x02E284A0 // Mesh.colors (Color[])
 #define RVA_MF_SET_SHARED_MESH  0x02E236D0 // MeshFilter.sharedMesh
 
 // No body (Cinema's "transparency": false puts a black body behind a see-through screen; this screen is opaque, so
@@ -70,9 +71,11 @@ static struct {
     const MethodInfo *set_source, *set_url, *set_render_mode, *set_target_tex, *prepare, *is_prepared,
         *set_play_on_awake, *play, *pause, *stop, *is_playing, *get_time, *set_time, *set_speed, *set_skip_on_drop,
         *length, *width, *height, *set_audio_mode, *add_error;
-    const MethodInfo *mesh_ctor, *mesh_set_vertices, *mesh_set_uv, *mesh_set_triangles, *mf_set_shared_mesh;
+    const MethodInfo *mesh_ctor, *mesh_set_vertices, *mesh_set_uv, *mesh_set_triangles, *mesh_set_colors,
+        *mf_set_shared_mesh;
     Il2CppClass *vp_class, *renderer_class, *material_class, *rt_class, *error_handler_class;
-    Il2CppClass *mesh_class, *mesh_filter_class, *collider_class, *vector3_class, *vector2_class, *int_class;
+    Il2CppClass *mesh_class, *mesh_filter_class, *collider_class, *vector3_class, *vector2_class, *int_class,
+        *color_class;
     void *shader; // UI/Default
     uint32_t shader_handle;
 } M;
@@ -81,6 +84,7 @@ struct Screen {
     uint32_t h_quad, h_material, h_vp, h_rt, h_mesh; // GC handles
     void *quad, *transform, *renderer, *material, *vp, *rt, *mesh, *mesh_filter;
     ScreenPlacement placement;
+    ScreenVignette vignette;
     ScreenCopy copies[SCREEN_MAX_COPIES];
     int copy_count;
     void *copy_go[SCREEN_MAX_COPIES], *copy_renderer[SCREEN_MAX_COPIES];
@@ -174,6 +178,7 @@ int screen_init(void)
     R(mesh_set_vertices, "UnityEngine", "Mesh", RVA_MESH_SET_VERTICES);
     R(mesh_set_uv, "UnityEngine", "Mesh", RVA_MESH_SET_UV);
     R(mesh_set_triangles, "UnityEngine", "Mesh", RVA_MESH_SET_TRIANGLES);
+    R(mesh_set_colors, "UnityEngine", "Mesh", RVA_MESH_SET_COLORS);
     R(mf_set_shared_mesh, "UnityEngine", "MeshFilter", RVA_MF_SET_SHARED_MESH);
 #undef R
     M.vp_class = bridge_find_class(NULL, "UnityEngine.Video", "VideoPlayer");
@@ -186,7 +191,9 @@ int screen_init(void)
     M.vector3_class = bridge_find_class(NULL, "UnityEngine", "Vector3");
     M.vector2_class = bridge_find_class(NULL, "UnityEngine", "Vector2");
     M.int_class = bridge_find_class(NULL, "System", "Int32");
-    if (!M.mesh_class || !M.mesh_filter_class || !M.vector3_class || !M.vector2_class || !M.int_class) {
+    M.color_class = bridge_find_class(NULL, "UnityEngine", "Color");
+    if (!M.mesh_class || !M.mesh_filter_class || !M.vector3_class || !M.vector2_class || !M.int_class ||
+        !M.color_class) {
         LOG("screen: a mesh class is missing");
         missing++;
     }
@@ -258,15 +265,75 @@ static void apply_color(Screen *s)
     set_color(s->material, c, c, c, 1.0f);
 }
 
-// The screen surface, as Cinema's CurvedSurface: `segments` strips along an arc of `degrees`, centred on the
-// object's origin, facing -z (the player). Automatic curvature: the arc's radius is the screen's distance from the
-// origin, so the screen bends around the player.
+void screen_set_vignette(Screen *s, const ScreenVignette *vignette) { s->vignette = *vignette; }
+
+// Cinema's vignette at a point of the video (u, v in 0..1), 1 inside and 0 outside. Cinema computes it in its shader
+// (compiled, no source), so the curve is a smoothstep from the README's description: rectangular: radius is the
+// edge's distance from the centre (1: the screen's edge), softness the fade's width inside it; elliptical: a rounded
+// rectangle, radius 1 square corners down to 0 a full ellipse, softness the fade's share of the corner radius.
+static float smooth_edge(float edge, float softness, float x)
+{
+    if (softness <= 0.0001f)
+        return x < edge ? 1.0f : 0.0f;
+    float t = (edge - x) / softness;
+    t = t < 0 ? 0 : t > 1 ? 1 : t;
+    return t * t * (3 - 2 * t);
+}
+
+static float vignette_at(const ScreenVignette *p, float u, float v)
+{
+    float x = fabsf(2 * u - 1), y = fabsf(2 * v - 1), r = p->radius, s = p->softness;
+    if (p->type == VIGNETTE_ELLIPTICAL && r < 0.999f) {
+        float qx = (x > r ? x - r : 0) / (1 - r), qy = (y > r ? y - r : 0) / (1 - r);
+        return smooth_edge(1, s, sqrtf(qx * qx + qy * qy));
+    }
+    return smooth_edge(r, s, x) * smooth_edge(r, s, y);
+}
+
+// Grid lines along one axis: `uniform` even steps plus the vignette's edges (so straight edges fade exactly where
+// they should). Sorted, 0 and 1 included. Returns the count.
+static int grid_lines(const ScreenVignette *p, int uniform, float *out, int cap)
+{
+    int n = 0;
+    for (int i = 0; i <= uniform && n < cap; i++)
+        out[n++] = (float)i / uniform;
+    if (p && p->type) {
+        float r = p->radius, s = p->softness;
+        float edges[4] = {r, r - s, r, r};
+        if (p->type == VIGNETTE_ELLIPTICAL)
+            edges[1] = r; // the straight parts start at the radius
+        for (int k = 0; k < 2; k++)
+            for (int sign = -1; sign <= 1; sign += 2) {
+                float e = 0.5f + sign * 0.5f * edges[k];
+                if (e > 0 && e < 1 && n < cap)
+                    out[n++] = e;
+            }
+    }
+    for (int i = 1; i < n; i++) // insertion sort, then drop duplicates
+        for (int j = i; j > 0 && out[j] < out[j - 1]; j--) {
+            float t = out[j];
+            out[j] = out[j - 1];
+            out[j - 1] = t;
+        }
+    int m = 0;
+    for (int i = 0; i < n; i++)
+        if (!m || out[i] - out[m - 1] > 0.0005f)
+            out[m++] = out[i];
+    return m;
+}
+
+// The screen surface, as Cinema's CurvedSurface: strips along an arc of `degrees`, centred on the object's origin,
+// facing -z (the player). Automatic curvature: the arc's radius is the screen's distance from the origin, so the
+// screen bends around the player. With a vignette the surface is a finer grid whose vertex colours carry it
+// (UI/Default multiplies the video by them): alpha (see-through edges), or black edges with transparency off.
+#define GRID_MAX 160
 static void build_mesh(Screen *s, float width, float height)
 {
     const ScreenPlacement *p = &s->placement;
+    const ScreenVignette *vg = s->vignette.type ? &s->vignette : NULL;
     int n = p->subsurfaces > 0 ? p->subsurfaces : 32;
-    if (n > 512)
-        n = 512;
+    if (n > 128)
+        n = 128;
     float length = p->curve_y_axis ? height : width;
     float degrees, radius;
     if (p->curvature < 0) {
@@ -281,35 +348,52 @@ static void build_mesh(Screen *s, float width, float height)
     }
     float arc = degrees * (float)M_PI / 180.0f;
 
-    Il2CppArray *verts = il2cpp.array_new(M.vector3_class, (uintptr_t)(n + 2) * 2);
-    Il2CppArray *uvs = il2cpp.array_new(M.vector2_class, (uintptr_t)(n + 2) * 2);
-    Il2CppArray *tris = il2cpp.array_new(M.int_class, (uintptr_t)n * 6);
-    float(*v)[3] = (float(*)[3])bridge_array_data(verts);
-    float(*uv)[2] = (float(*)[2])bridge_array_data(uvs);
-    int32_t *t = (int32_t *)bridge_array_data(tris);
-    for (int i = 0, j = 0; i <= n; i++) {
-        float theta = -0.5f + (float)i / n;
-        float z = cosf(theta * arc) * radius - radius;
-        float side = sinf(theta * arc) * radius;
-        float u = (float)i / n;
-        if (p->curve_y_axis) {
-            float x = width / 2;
-            v[i + n + 1][0] = x, v[i + n + 1][1] = side, v[i + n + 1][2] = z;
-            v[i][0] = -x, v[i][1] = side, v[i][2] = z;
-            uv[i + n + 1][0] = 1, uv[i + n + 1][1] = u;
-            uv[i][0] = 0, uv[i][1] = u;
-        } else {
-            float y = height / 2;
-            v[i][0] = side, v[i][1] = y, v[i][2] = z;
-            v[i + n + 1][0] = side, v[i + n + 1][1] = -y, v[i + n + 1][2] = z;
-            uv[i][0] = u, uv[i][1] = 1;
-            uv[i + n + 1][0] = u, uv[i + n + 1][1] = 0;
-        }
-        if (i < n) {
-            t[j++] = i, t[j++] = i + 1, t[j++] = i + n + 1;
-            t[j++] = i + 1, t[j++] = i + n + 2, t[j++] = i + n + 1;
-        }
+    // Grid lines in video coordinates: us across (left to right), vs up (bottom to top).
+    static float us[GRID_MAX], vs[GRID_MAX];
+    int along = n, across = 1; // without a vignette: strips along the arc only
+    if (vg) {
+        along = n > 64 ? n : 64;
+        across = 36;
     }
+    int nu = grid_lines(vg, p->curve_y_axis ? across : along, us, GRID_MAX);
+    int nv = grid_lines(vg, p->curve_y_axis ? along : across, vs, GRID_MAX);
+    uintptr_t count = (uintptr_t)nu * nv;
+    Il2CppArray *verts = il2cpp.array_new(M.vector3_class, count);
+    Il2CppArray *uvs = il2cpp.array_new(M.vector2_class, count);
+    Il2CppArray *colors = vg ? il2cpp.array_new(M.color_class, count) : NULL;
+    Il2CppArray *tris = il2cpp.array_new(M.int_class, (uintptr_t)(nu - 1) * (nv - 1) * 6);
+    float(*vtx)[3] = (float(*)[3])bridge_array_data(verts);
+    float(*uv)[2] = (float(*)[2])bridge_array_data(uvs);
+    float(*col)[4] = colors ? (float(*)[4])bridge_array_data(colors) : NULL;
+    int32_t *t = (int32_t *)bridge_array_data(tris);
+    for (int j = 0; j < nv; j++)
+        for (int i = 0; i < nu; i++) {
+            int k = j * nu + i;
+            float u = us[i], v = vs[j];
+            float a = p->curve_y_axis ? v : u;           // along the arc
+            float theta = (a - 0.5f) * arc;
+            float bend = sinf(theta) * radius, z = cosf(theta) * radius - radius;
+            if (p->curve_y_axis)
+                vtx[k][0] = (u - 0.5f) * width, vtx[k][1] = bend;
+            else
+                vtx[k][0] = bend, vtx[k][1] = (v - 0.5f) * height;
+            vtx[k][2] = z;
+            uv[k][0] = u, uv[k][1] = v;
+            if (col) {
+                float f = vignette_at(vg, u, v);
+                if (vg->black)
+                    col[k][0] = col[k][1] = col[k][2] = f, col[k][3] = 1;
+                else
+                    col[k][0] = col[k][1] = col[k][2] = 1, col[k][3] = f;
+            }
+        }
+    int m = 0;
+    for (int j = 0; j + 1 < nv; j++)
+        for (int i = 0; i + 1 < nu; i++) {
+            int bl = j * nu + i, br = bl + 1, tl = bl + nu, tr = tl + 1;
+            t[m++] = tl, t[m++] = tr, t[m++] = bl;
+            t[m++] = tr, t[m++] = br, t[m++] = bl;
+        }
 
     void *mesh = il2cpp.object_new(M.mesh_class);
     call("Mesh()", M.mesh_ctor, mesh, NULL);
@@ -317,6 +401,10 @@ static void build_mesh(Screen *s, float width, float height)
     call("Mesh.vertices", M.mesh_set_vertices, mesh, a);
     a[0] = uvs;
     call("Mesh.uv", M.mesh_set_uv, mesh, a);
+    if (colors) {
+        a[0] = colors;
+        call("Mesh.colors", M.mesh_set_colors, mesh, a);
+    }
     a[0] = tris;
     call("Mesh.triangles", M.mesh_set_triangles, mesh, a);
     a[0] = mesh;
@@ -328,7 +416,8 @@ static void build_mesh(Screen *s, float width, float height)
     }
     s->mesh = mesh;
     s->h_mesh = keep(mesh);
-    LOG("screen: %.1f x %.1f, %.1f degrees of arc (radius %.1f), %d segments", width, height, degrees, radius, n);
+    LOG("screen: %.1f x %.1f, %.1f degrees of arc (radius %.1f), %d x %d grid%s", width, height, degrees, radius, nu,
+        nv, vg ? (vg->type == VIGNETTE_ELLIPTICAL ? ", elliptical vignette" : ", rectangular vignette") : "");
 }
 
 // A Quad primitive named `name` with its collider removed (it would only catch pointers and sabers). Returns the

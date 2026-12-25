@@ -15,6 +15,15 @@ typedef struct ScreenPlacement {
     int curve_y_axis;  // curve vertically instead
 } ScreenPlacement;
 
+// The config's vignette (step 9).
+#define VIGNETTE_RECTANGULAR 1
+#define VIGNETTE_ELLIPTICAL  2
+typedef struct ScreenVignette {
+    int type;               // 0 none, VIGNETTE_RECTANGULAR or VIGNETTE_ELLIPTICAL
+    float radius, softness; // 0..1, as Cinema's
+    int black;              // fade the edges to black, not see-through (transparency: false)
+} ScreenVignette;
+
 // A copy of the screen (the config's additionalScreens, step 6): as Cinema, the same surface and video somewhere
 // else. Unset values keep the main screen's position and rotation and a scale of 1; position and rotation are world
 // space, the scale multiplies the main screen's size.
@@ -24,6 +33,9 @@ typedef struct ScreenCopy {
 } ScreenCopy;
 
 #define SCREEN_MAX_COPIES 32
+
+// Sets the vignette, before the screen is READY (the surface is built with it).
+void screen_set_vignette(Screen *s, const ScreenVignette *vignette);
 
 // Resolves the Unity methods. Returns 0 if everything was found.
 int screen_init(void);
