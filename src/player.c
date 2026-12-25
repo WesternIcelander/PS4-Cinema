@@ -59,6 +59,8 @@
 
 // Cinema's placements (Placement.cs): the default for solo play, and per environment. Curvature -1: automatic.
 static const ScreenPlacement k_solo_placement = {{0.0f, 12.4f, 67.8f}, {-7.0f, 0.0f, 0.0f}, 25.0f, -1, 0, 0};
+// In multiplayer Cinema always uses this one, whatever the config says, and leaves the environment alone.
+static const ScreenPlacement k_multiplayer_placement = {{0.0f, 5.0f, 67.0f}, {-5.0f, 0.0f, 0.0f}, 17.0f, -1, 0, 0};
 static const struct {
     const char *environment;
     ScreenPlacement placement;
@@ -103,11 +105,15 @@ typedef void (*method0_fn)(void *self, const MethodInfo *mi);
 static method0_fn orig_install_bindings, orig_atsc_start, orig_atsc_on_destroy;
 static custommaps_level_folder_fn g_level_folder; // CustomMaps API 3, else NULL
 static Il2CppClass *g_fs_level_data_class;
+// Set when a multiplayer level is set up (MultiplayerLevelScenesTransitionSetupDataSO.Init), taken by the next
+// InstallBindings; a solo level's setup clears it.
+static volatile int g_multiplayer_pending;
 static const MethodInfo *g_frame_count;
 
 // The level about to be played (set by InstallBindings, used by the next AudioTimeSyncController.Start).
 static struct {
     int valid; // 1: video and environment, 2: environment only (forceEnvironmentModifications, no video file)
+    int multiplayer;
     char folder[512];
     char video_path[800];
     char environment[64]; // scene name, e.g. "BTSEnvironment"
@@ -120,6 +126,7 @@ static struct {
     uint32_t atsc_handle;
     Screen *screen;
     VideoConfig cfg;
+    int multiplayer;
     char folder[512], environment[64];
     int env_frames; // frames to wait before changing the environment (0: done)
     int ready;
@@ -195,6 +202,8 @@ static void hook_install_bindings(void *self, const MethodInfo *mi)
 {
     preview_stop(); // the menu's screen goes when a level starts
     g_next.valid = 0;
+    g_next.multiplayer = g_multiplayer_pending;
+    g_multiplayer_pending = 0;
     if (!settings_enabled()) { // Cinema is off: the map plays as without it
         orig_install_bindings(self, mi);
         return;
@@ -213,7 +222,7 @@ static void hook_install_bindings(void *self, const MethodInfo *mi)
             videoconfig_video_path(g_next.folder, &g_next.cfg, g_next.video_path, sizeof(g_next.video_path));
             if (fs_file_size(g_next.video_path) > 0)
                 g_next.valid = 1;
-            else if (g_next.cfg.force_environment_modifications)
+            else if (g_next.cfg.force_environment_modifications && !g_next.multiplayer)
                 g_next.valid = 2;
             if (g_next.valid != 1)
                 LOG("player: %s: video %s not downloaded%s", g_next.folder, g_next.cfg.video_file,
@@ -243,14 +252,15 @@ static void hook_atsc_start(void *self, const MethodInfo *mi)
     g_next.valid = 0;
     end_level();
     if (with_video) {
-        ScreenPlacement placement = placement_for(g_next.environment, &g_next.cfg);
+        ScreenPlacement placement =
+            g_next.multiplayer ? k_multiplayer_placement : placement_for(g_next.environment, &g_next.cfg);
         P.screen = screen_create(g_next.video_path, &placement);
         if (!P.screen)
             return;
         ScreenVignette vignette = {g_next.cfg.vignette, g_next.cfg.vignette_radius, g_next.cfg.vignette_softness,
                                    g_next.cfg.transparency == 0};
         screen_set_vignette(P.screen, &vignette);
-        if (g_next.cfg.additional_screen_count > 0) {
+        if (g_next.cfg.additional_screen_count > 0 && !g_next.multiplayer) { // they're environment changes on PC
             ScreenCopy copies[SCREEN_MAX_COPIES];
             int n = videoconfig_additional_screens(g_next.folder, copies, SCREEN_MAX_COPIES);
             screen_set_copies(P.screen, copies, n);
@@ -259,7 +269,8 @@ static void hook_atsc_start(void *self, const MethodInfo *mi)
     }
     snprintf(P.folder, sizeof(P.folder), "%s", g_next.folder);
     snprintf(P.environment, sizeof(P.environment), "%s", g_next.environment);
-    P.env_frames = 3; // Cinema waits two frames and 50 ms for Chroma
+    P.env_frames = g_next.multiplayer ? 0 : 3; // Cinema waits two frames and 50 ms for Chroma
+    P.multiplayer = g_next.multiplayer;
     P.atsc = self;
     P.atsc_handle = il2cpp.gchandle_new(self, false);
     P.cfg = g_next.cfg;
@@ -267,9 +278,9 @@ static void hook_atsc_start(void *self, const MethodInfo *mi)
     P.last_state = -1;
     P.sync.tag = "player";
     P.sync.lag = LAG_SECONDS;
-    LOG("player: %s in %s: video %s, offset %.0f ms, speed %.2f%s", g_next.folder, g_next.environment, P.cfg.video_file,
-        P.cfg.offset_ms,
-        P.cfg.playback_speed, P.cfg.loop ? ", loop" : "");
+    LOG("player: %s in %s%s: video %s, offset %.0f ms, speed %.2f%s", g_next.folder, g_next.environment,
+        P.multiplayer ? " (multiplayer)" : "", P.cfg.video_file, P.cfg.offset_ms, P.cfg.playback_speed,
+        P.cfg.loop ? ", loop" : "");
 }
 
 static void hook_atsc_on_destroy(void *self, const MethodInfo *mi)
@@ -351,6 +362,7 @@ static init_env_info_fn orig_init_env_info;
 
 static void hook_init_env_info(void *self, void *override_settings, void *environments, const MethodInfo *mi)
 {
+    g_multiplayer_pending = 0; // a solo level
     orig_init_env_info(self, override_settings, environments, mi);
     if (!settings_enabled())
         return;
@@ -392,6 +404,17 @@ static void hook_init_env_info(void *self, void *override_settings, void *enviro
     LOG("player: environmentName %s: no such environment", cfg.environment_name);
 }
 
+// MultiplayerLevelScenesTransitionSetupDataSO.Init has InitAndSetupScenes inlined; this one is called from it (and
+// only from this class).
+typedef void *(*method0_ptr_fn)(void *self, const MethodInfo *mi);
+static method0_ptr_fn orig_mp_environment;
+
+static void *hook_mp_environment(void *self, const MethodInfo *mi)
+{
+    g_multiplayer_pending = 1;
+    return orig_mp_environment(self, mi);
+}
+
 static int hook(const char *klass, const char *method, uint32_t rva, void *replacement, void **orig)
 {
     const MethodInfo *m = bridge_find_method_rva(NULL, "", klass, rva);
@@ -417,6 +440,10 @@ int player_install_hooks(void)
     if (hook("StandardLevelScenesTransitionSetupDataSO", "InitEnvironmentInfo", 0x01BF7ED0,
              (void *)hook_init_env_info, (void **)&orig_init_env_info) != 0)
         LOG("player: environmentName not supported");
+    // Without it, multiplayer levels are treated as solo ones.
+    if (hook("MultiplayerLevelScenesTransitionSetupDataSO", "GetOrLoadMultiplayerEnvironmentInfo", 0x01BF7550,
+             (void *)hook_mp_environment, (void **)&orig_mp_environment) != 0)
+        LOG("player: multiplayer not recognised");
     failed += hook("AudioTimeSyncController", "Start", 0x01B3DEC0, (void *)hook_atsc_start, (void **)&orig_atsc_start);
     failed += hook("AudioTimeSyncController", "OnDestroy", 0x01B3E2F0, (void *)hook_atsc_on_destroy,
                    (void **)&orig_atsc_on_destroy);

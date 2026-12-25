@@ -23,6 +23,7 @@ self-hosted service around yt-dlp that returns a finished MP4.
 | Bundled configs (step 7) | ✅ 2026-12-19: Cinema's 136 bundled configs (custom maps by hash, official songs by name), tested in FPFC (below) |
 | Colour correction (step 8) | ⏭️ Skipped (Siggi, 2026-12-25): no game shader can do it (below) |
 | Vignette (step 9) | ✅ 2026-12-25: `vignette` with vertex colours on a grid mesh, tested in FPFC (below) |
+| Multiplayer (step 10) | ✅ 2026-12-25: fixed screen, no environment changes, tested in a BeatTogether lobby (below) |
 | Plan | ✅ Agreed with Siggi 2026-12-19 (decisions below) |
 
 ## What we know
@@ -322,6 +323,22 @@ self-hosted service around yt-dlp that returns a finished MP4.
   a rounded screen fading to see-through in the preview; TAKE (rectangular 0.95, transparency false) dark edges in
   the preview and in the level (69 x 41 grid, drift +0.03 s, frame time as before).
 
+### Multiplayer (step 10, 2026-12-25)
+
+- As Cinema on PC: in a multiplayer level the screen always uses Cinema's multiplayer placement (0, 5, 67), rotation
+  (-5, 0, 0), height 17, whatever the config says; no environment changes, no additionalScreens (environment changes
+  on PC), no environmentName (the solo transition only). The vignette stays. The lobby's song list has the same panel,
+  download button and preview as Solo (as on PC).
+- Telling it apart: `MultiplayerLevelScenesTransitionSetupDataSO.Init` has `InitAndSetupScenes` inlined, so the hook is
+  on `GetOrLoadMultiplayerEnvironmentInfo` (0x01BF7550, called from Init only). It marks the next `InstallBindings`
+  as multiplayer; the solo setup (`InitEnvironmentInfo`) clears the mark. Other players run
+  `MultiplayerConnectedPlayerSongTimeSyncController`, not an AudioTimeSyncController, so the video follows the local
+  player's song as in Solo.
+- Tested in FPFC with BeatTogether and its own test server (a one-player lobby): Crab Rave (bundled config, OST video)
+  played on the multiplayer screen in the MultiplayerEnvironment, drift +0.014 s; failing ends it ("level ended") and
+  the results show; the multiplayer menu doesn't pause, nor does the video. TAKE was selected in the lobby (panel
+  "Video ready!", preview) but the server didn't pick the custom song, a BeatTogether matter.
+
 ## Steps
 
 1. ✅ **Recon on the console** (results above).
@@ -345,7 +362,7 @@ Steps 6–9 were one "Later" step until Siggi split them and set this order (202
 7. ✅ **Bundled configs** for maps without one (2026-12-19, results above).
 8. ⏭️ **`colorCorrection`**: skipped (Siggi, 2026-12-25; results above).
 9. ✅ **`vignette`** (2026-12-25, results above).
-10. **Multiplayer** (Siggi, 2026-12-25: before the release; it was after it), as Cinema on PC (multiplayer
+10. ✅ **Multiplayer** (Siggi, 2026-12-25: before the release; it was after it; results above), as Cinema on PC (multiplayer
    placement (0, 5, 67), height 17, no environment changes). Needs CustomMaps to allow custom levels in multiplayer
    (it kept them off). A PS4-BeatTogether session works on the BeatTogether mod (multiplayer servers; 2026-12-25).
 11. **Release (first version):** README with YTSucks setup (Docker, token) and `cinema.ini`.
