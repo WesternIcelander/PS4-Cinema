@@ -101,8 +101,9 @@ self-hosted service around yt-dlp that returns a finished MP4.
    unsupported), with no setting to allow it: whoever wants it can change the code and build it themselves.
 3. **Maps without a `videoID`** can't be fetched from YTSucks with an ID, so their videos are copied to the console
    by hand. Done 2026-12-19, see "Console library" below.
-4. **First version:** steps 1–9, then the release (step 10). Siggi changed this on 2026-12-19: first it was steps
-   1–5, then steps 1–6 with one "Later" step, which Siggi split into steps 6–9. Environment changes belong to step 4.
+4. **First version:** steps 1–10, then the release (step 11). Siggi changed this on 2026-12-19: first it was steps
+   1–5, then steps 1–6 with one "Later" step, which Siggi split into steps 6–9; on 2026-12-25 multiplayer moved
+   before the release (step 10). Environment changes belong to step 4.
 5. **It will be released.** Siggi's YTSucks server is private: other users run their own. No server address or
    token in code, git or release builds; the README explains how to set up YTSucks and configure the plugin.
 6. **Plain HTTP is allowed** for the YTSucks server (Siggi, 2026-12-19): some users run it on their LAN, where
@@ -254,7 +255,7 @@ self-hosted service around yt-dlp that returns a finished MP4.
   `cinema.ini` (only that line is rewritten). Off: no panel, no preview, no video or environment changes in levels
   (`environmentName` too: the map plays in its own environment). Tested in FPFC: off, kept after a restart, on again.
 - **Left out:** Cinema's per-map offset tweak (on PC in its video menu, a tab beside the level list, which also
-  searches YouTube and deletes videos). Siggi, 2026-12-19: leave it out for now (step 11).
+  searches YouTube and deletes videos). Siggi, 2026-12-19: leave it out for now (step 12).
 - For development: with `/data/beatsaber/cinema/dump-ui` present, the level detail view's object tree (names,
   anchors, positions, components) and the rows' positions go to the log.
 
@@ -344,8 +345,8 @@ Steps 6–9 were one "Later" step until Siggi split them and set this order (202
 7. ✅ **Bundled configs** for maps without one (2026-12-19, results above).
 8. ⏭️ **`colorCorrection`**: skipped (Siggi, 2026-12-25; results above).
 9. ✅ **`vignette`** (2026-12-25, results above).
-10. **Release (first version):** README with YTSucks setup (Docker, token) and `cinema.ini`.
-11. **After the first release** (Siggi, 2026-12-19: "later later"): multiplayer, as Cinema on PC (multiplayer
+10. **Multiplayer** (Siggi, 2026-12-25: before the release; it was after it), as Cinema on PC (multiplayer
    placement (0, 5, 67), height 17, no environment changes). Needs CustomMaps to allow custom levels in multiplayer
-   first (it keeps them off). A PS4-BeatTogether session now works on the BeatTogether mod (multiplayer servers;
-   2026-12-25). The per-map offset tweak (Siggi, 2026-12-19: "leave it out for now").
+   (it kept them off). A PS4-BeatTogether session works on the BeatTogether mod (multiplayer servers; 2026-12-25).
+11. **Release (first version):** README with YTSucks setup (Docker, token) and `cinema.ini`.
+12. **After the first release:** the per-map offset tweak (Siggi, 2026-12-19: "leave it out for now").
