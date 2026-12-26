@@ -336,8 +336,8 @@ self-hosted service around yt-dlp that returns a finished MP4.
   player's song as in Solo.
 - Tested in FPFC with BeatTogether and its own test server (a one-player lobby): Crab Rave (bundled config, OST video)
   played on the multiplayer screen in the MultiplayerEnvironment, drift +0.014 s; failing ends it ("level ended") and
-  the results show; the multiplayer menu doesn't pause, nor does the video. TAKE was selected in the lobby (panel
-  "Video ready!", preview) but the server didn't pick the custom song, a BeatTogether matter.
+  the results show; the multiplayer menu doesn't pause, nor does the video. After BeatTogether fixed its song info
+  (2026-12-26), the custom song TAKE played there too (rectangular vignette, drift +0.02 s).
 
 ## Steps
 
